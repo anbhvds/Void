@@ -34,7 +34,7 @@ A minimalist, astronomically grounded orbital calendar packaged in a single self
 ## Quick Start
 
 1. Download or clone this repository.
-2. Open `orbital_calendar.html` directly in any modern browser (Chrome, Safari, Firefox, Edge).
+2. Open `void.html` directly in any modern browser (Chrome, Safari, Firefox, Edge).
    - No `npm install`, bundler, or local server required.
    - An internet connection is only used in **Hyper Realism** mode to fetch the optional 2K NASA Earth maps from jsDelivr; everything else runs completely offline.
 
