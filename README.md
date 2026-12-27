@@ -1,6 +1,12 @@
 # Void
 Void is a beautiful calendar app that puts your time into the perspective of our time and beyond. 
 
+### `v1.1.1` (Current)
+- **Centered Startup Title & Blur Transition:** Added the **Void v1.1.1** title centered on the startup screen (supporting both dark themes and light `Simple` mode). Tapping **Tap to begin** now fades the pill out immediately while dissolving the title with a synchronized Gaussian blur-out (`blur(18px)`), opacity fade, and subtle scale-out directly over the opening solar system animation.
+- **Startup Prompt Override Fix:** Overrode the global `.is-hidden { display: none !important; }` rule on `.startup-prompt.is-hidden` with a delayed `visibility: hidden` (`1.25s`) so CSS exit transitions play smoothly instead of snapping off.
+- **Startup UI Flash (FOUC) Fix:** Added `<body class="is-startup">` directly in HTML and disabled CSS transitions while hidden on startup so elements like **At a Glance** and view toggles never briefly flash before disappearing on mobile or desktop.
+- **Optional Render Quality Toggle (PC Performance):** Defaulted canvas rendering density to **Native** display resolution (eliminating unnecessary supersampling lag on desktop transitions and view switches) and added a persisted **Render Quality** toggle (`Native` / `High` / `Ultra`) in the menu for users who want optional higher-resolution supersampling.
+
 # Void Calendar (`v1.1`)
 
 A minimalist, astronomically grounded orbital calendar packaged in a single self-contained HTML file. Zero build tools, zero frameworks, and zero external JS libraries.
