@@ -6,7 +6,7 @@ Void is a beautiful calendar app that puts your time into the perspective of our
 - **Startup Prompt Override Fix:** Overrode the global `.is-hidden { display: none !important; }` rule on `.startup-prompt.is-hidden` with a delayed `visibility: hidden` (`1.25s`) so CSS exit transitions play smoothly instead of snapping off.
 - **Startup UI Flash (FOUC) Fix:** Added `<body class="is-startup">` directly in HTML and disabled CSS transitions while hidden on startup so elements like **At a Glance** and view toggles never briefly flash before disappearing on mobile or desktop.
 - **Optional Render Quality Toggle (PC Performance):** Defaulted canvas rendering density to **Native** display resolution (eliminating unnecessary supersampling lag on desktop transitions and view switches) and added a persisted **Render Quality** toggle (`Native` / `High` / `Ultra`) in the menu for users who want optional higher-resolution supersampling.
-- **Added .json version file support:** to avoid older version loading through github.pages instead of most updated version.
+- **Added .json version file support:** to avoid older versions loading through github.pages due to caching issues, instead of most updated version.
 
 # Void Calendar (`v1.1`)
 
