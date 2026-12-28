@@ -42,13 +42,15 @@ The entire repository can be downloaded as a zip file and run locally on any bro
 
 ## Version History
 
+###  Void Calendar (`v1.2.2`) (Current)
+
+- **Cache-Busting & Version Check:** Added `version.json` auto-checking (`no-store`) paired with `APP_VERSION = "1.2"` and versioned `?v=1.2` links on `css/styles.css` and `js/app.js` so future updates refresh reliably across browsers without busting cached audio or fonts.
+- **Unified Google Sans Typography:** Replaced `Inter` with self-hosted variable **Google Sans** (`assets/fonts/GoogleSans-Variable.ttf` and `GoogleSans-Italic-Variable.ttf`) across all UI elements, preloaded the primary font in `index.html`, updated all 10 canvas label renderers with a `document.fonts.ready` redraw hook, and refined the **Void v1.2** startup title using Google Sans's negative grade axis (`font-variation-settings: "GRAD" -50;`) with slightly wider tracking for a thinner, sleeker look.
+- **Fluid View 1 & 2 ↔ View 3 Sunlight Transition:** Extracted the View 3 sunlight wash into an un-boxed full-viewport helper (`drawEarthDetailSunlight`) so it no longer shrinks like a floating rectangle during swipes. When transitioning between View 1 and 2 to and from View 3, the sunlight now smoothly blooms and glides between the Sun's live screen position and the left viewport edge (`x = 0`) using GPU-friendly radial gradient interpolation, leaving settled View 3 visuals unchanged.
+
 ### Void Calendar (`v1.2`)
 
-- Reorganised project directory.
-- Separated HTML, CSS and JavaScript.
-- Introduced dedicated asset folders.
-- Updated file references.
-- Reworked application architecture.
+- **Modular GitHub Pages Architecture:** Split the single-file app into a zero-build static folder structure (`index.html`, `css/styles.css`, `js/app.js`, `assets/audio/`, `assets/fonts/`, `assets/textures/`, and `version.json`). `index.html` is now ~18 KB, audio MP3s are decoded out of base64 so browsers cache them separately from code updates, and `primeJingleAudio()` now fetches `assets/audio/jingle.mp3` for the mobile Web Audio fallback buffer on `http:`/`https:`.
 
 ### Void Calendar (`v1.1.1`)
 

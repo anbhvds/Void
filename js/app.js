@@ -4,7 +4,7 @@
   /* ----------------------------------------------------------
      Constants & Helpers
   ---------------------------------------------------------- */
-  const APP_VERSION = "1.2";
+  const APP_VERSION = "1.2.2";
   // Auto-reload once if a newer version.json is deployed (fixes static-host caching on GitHub Pages)
   if (window.location.protocol === "http:" || window.location.protocol === "https:") {
     fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })
@@ -2280,7 +2280,7 @@
     ctx.stroke();
 
     // Subtle month boundary ticks & labels
-    ctx.font = "500 10px Inter, -apple-system, sans-serif";
+    ctx.font = "500 10px 'Google Sans', -apple-system, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -2309,7 +2309,7 @@
 
         const curDate = dateFromDayOfYear(state.year, state.doyFloat);
         const isCurMonth = curDate.month === m;
-        ctx.font = isCurMonth ? "600 9.5px Inter, -apple-system, sans-serif" : "500 9px Inter, -apple-system, sans-serif";
+        ctx.font = isCurMonth ? "600 9.5px 'Google Sans', -apple-system, sans-serif" : "500 9px 'Google Sans', -apple-system, sans-serif";
         ctx.fillStyle = state.theme === "simple"
           ? (isCurMonth ? "#181a20" : "rgba(82, 86, 96, 0.56)")
           : (state.theme === "amoled" ? (isCurMonth ? "#ffffff" : "rgba(161, 161, 170, 0.56)") : (isCurMonth ? "rgba(220, 236, 255, 0.95)" : "rgba(130, 148, 174, 0.58)"));
@@ -2400,14 +2400,14 @@
         ctx.lineWidth = 0.9;
         ctx.stroke();
 
-        ctx.font = "500 10px Inter, -apple-system, sans-serif";
+        ctx.font = "500 10px 'Google Sans', -apple-system, sans-serif";
         ctx.textAlign = align;
         ctx.textBaseline = "middle";
         ctx.fillStyle = state.theme === "simple"
           ? (m.kind === "season" ? "#181a20" : "#525660")
           : (state.theme === "amoled" ? (m.kind === "season" ? "#f4f4f5" : "#a1a1aa") : (m.kind === "season" ? "rgba(228, 236, 250, 0.88)" : "rgba(170, 186, 210, 0.72)"));
         ctx.fillText(m.short, lx, ly - 5);
-        ctx.font = "400 9px Inter, -apple-system, sans-serif";
+        ctx.font = "400 9px 'Google Sans', -apple-system, sans-serif";
         ctx.fillStyle = state.theme === "simple" ? "rgba(82, 86, 96, 0.78)" : (state.theme === "amoled" ? "rgba(161, 161, 170, 0.78)" : "rgba(138, 154, 180, 0.68)");
         ctx.fillText(`${MONTH_SHORT[m.month]} ${m.day}`, lx, ly + 6);
       }
@@ -2603,7 +2603,7 @@
     const earthTagText = `${MONTH_SHORT[dt.month]} ${dt.day}`;
     function drawEarthDatePill(textColor) {
       ctx.save();
-      ctx.font = "600 9.5px Inter, -apple-system, sans-serif";
+      ctx.font = "600 9.5px 'Google Sans', -apple-system, sans-serif";
       const tw = ctx.measureText(earthTagText).width;
       const pw = tw + 10;
       const ph = 16;
@@ -3026,6 +3026,8 @@
         ctx.restore();
       }
 
+      if (skipEarthInViews && pl.isEarth) continue;
+
       ctx.save();
       ctx.globalAlpha = planetAlpha;
       ctx.translate(px, py);
@@ -3144,7 +3146,7 @@
         }
         labelBoxes.push({ x: px, y: ly, w: lw });
 
-        ctx.font = pl.isEarth ? "600 9.5px Inter, -apple-system, sans-serif" : "500 9px Inter, -apple-system, sans-serif";
+        ctx.font = pl.isEarth ? "600 9.5px 'Google Sans', -apple-system, sans-serif" : "500 9px 'Google Sans', -apple-system, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = isSimple
@@ -3178,6 +3180,78 @@
     return { ageDays, phase, illum, name };
   }
 
+  // Full-viewport sunlight wash for View 3 (un-boxed so it glides cleanly between the Sun and x = 0 during View 2 <-> 3 transitions)
+  function drawEarthDetailSunlight(ox, oy, alpha, u, erOverride) {
+    if (alpha <= 0.002) return;
+    const isSimple = state.theme === "simple";
+    const isAmoled = state.theme === "amoled";
+    const isSurreal = state.theme === "surreal";
+    const bandH = Math.max(160, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy) * 2);
+    const er = erOverride !== undefined ? erOverride : Math.max(42, Math.min(width, bandH) * 0.26);
+    const t = Math.max(0, Math.min(1, u));
+    const e = t * t * (3 - 2 * t);
+
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+
+    if (!isSimple) {
+      const targetReach = Math.max(width * 0.72, cx + er * 0.45);
+      const startReach = Math.max(96, width * 0.22);
+      const reach = startReach + (targetReach - startReach) * e;
+      const innerR = 4 + (1 - e) * 18;
+      // Soften stop positions slightly during travel for a smooth blur-out / blur-in feel
+      const stopMid = 0.24 + (1 - e) * 0.08;
+      const stopFar = 0.62 + (1 - e) * 0.12;
+      const edgeGlow = ctx.createRadialGradient(ox, oy, innerR, ox, oy, reach);
+      edgeGlow.addColorStop(0, isAmoled ? "rgba(245, 190, 95, 0.34)" : (isSurreal ? "rgba(255, 224, 148, 0.5)" : "rgba(248, 204, 108, 0.36)"));
+      edgeGlow.addColorStop(stopMid, isAmoled ? "rgba(245, 172, 68, 0.14)" : (isSurreal ? "rgba(255, 178, 78, 0.22)" : "rgba(246, 184, 78, 0.14)"));
+      edgeGlow.addColorStop(stopFar, isSurreal ? "rgba(242, 148, 56, 0.05)" : "rgba(242, 148, 56, 0.025)");
+      edgeGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = edgeGlow;
+      ctx.fillRect(0, 0, width, height);
+
+      // Soft vertical rim beam eases in right along the left viewport edge once the rays arrive
+      const beamFade = Math.max(0, Math.min(1, (t - 0.35) / 0.65));
+      if (beamFade > 0.005) {
+        ctx.save();
+        ctx.globalAlpha *= beamFade;
+        const beamW = Math.max(48, width * 0.12);
+        const beam = ctx.createLinearGradient(0, 0, beamW, 0);
+        beam.addColorStop(0, isAmoled ? "rgba(255, 212, 128, 0.22)" : (isSurreal ? "rgba(255, 232, 168, 0.34)" : "rgba(255, 220, 140, 0.2)"));
+        beam.addColorStop(1, "rgba(255, 212, 128, 0)");
+        ctx.fillStyle = beam;
+        ctx.fillRect(0, 0, beamW, height);
+        ctx.restore();
+      }
+    } else {
+      // Minimalist subtle warm sunlight wash: travels as a soft radial bloom in transit, settles into left-edge linear wash
+      if (t < 0.999) {
+        const bloomR = Math.max(120, width * (0.2 + 0.34 * e));
+        const bloom = ctx.createRadialGradient(ox, oy, 8, ox, oy, bloomR);
+        bloom.addColorStop(0, "rgba(217, 119, 36, 0.14)");
+        bloom.addColorStop(0.55, "rgba(217, 119, 36, 0.05)");
+        bloom.addColorStop(1, "rgba(217, 119, 36, 0)");
+        ctx.save();
+        ctx.globalAlpha *= (1 - e);
+        ctx.fillStyle = bloom;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
+      }
+      if (e > 0.005) {
+        ctx.save();
+        ctx.globalAlpha *= e;
+        const simpleGlow = ctx.createLinearGradient(0, 0, width * 0.38, 0);
+        simpleGlow.addColorStop(0, "rgba(217, 119, 36, 0.14)");
+        simpleGlow.addColorStop(1, "rgba(217, 119, 36, 0)");
+        ctx.fillStyle = simpleGlow;
+        ctx.fillRect(0, 0, width * 0.38, height);
+        ctx.restore();
+      }
+    }
+
+    ctx.restore();
+  }
+
   function drawEarthDetailView(nowSec) {
     const isSimple = state.theme === "simple";
     const isAmoled = state.theme === "amoled";
@@ -3196,29 +3270,8 @@
     const sunDirAngle = -Math.PI; // Sunlight enters cleanly from the LEFT (-X) so terminator is crisp and dramatic
 
     // Seamless sunlight radiating directly from the left edge of the screen (x = 0)
-    if (!isSimple) {
-      const reach = Math.max(width * 0.72, cx + er * 0.45);
-      const edgeGlow = ctx.createRadialGradient(0, cy, 4, 0, cy, reach);
-      edgeGlow.addColorStop(0, isAmoled ? "rgba(245, 190, 95, 0.34)" : (isSurreal ? "rgba(255, 224, 148, 0.5)" : "rgba(248, 204, 108, 0.36)"));
-      edgeGlow.addColorStop(0.24, isAmoled ? "rgba(245, 172, 68, 0.14)" : (isSurreal ? "rgba(255, 178, 78, 0.22)" : "rgba(246, 184, 78, 0.14)"));
-      edgeGlow.addColorStop(0.62, isSurreal ? "rgba(242, 148, 56, 0.05)" : "rgba(242, 148, 56, 0.025)");
-      edgeGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.fillStyle = edgeGlow;
-      ctx.fillRect(0, 0, width, height);
-
-      // Soft vertical rim beam right along the left viewport edge
-      const beam = ctx.createLinearGradient(0, 0, Math.max(48, width * 0.12), 0);
-      beam.addColorStop(0, isAmoled ? "rgba(255, 212, 128, 0.22)" : (isSurreal ? "rgba(255, 232, 168, 0.34)" : "rgba(255, 220, 140, 0.2)"));
-      beam.addColorStop(1, "rgba(255, 212, 128, 0)");
-      ctx.fillStyle = beam;
-      ctx.fillRect(0, 0, Math.max(48, width * 0.12), height);
-    } else {
-      // Minimalist subtle warm sunlight wash from left edge in Simple light mode
-      const simpleGlow = ctx.createLinearGradient(0, 0, width * 0.38, 0);
-      simpleGlow.addColorStop(0, "rgba(217, 119, 36, 0.14)");
-      simpleGlow.addColorStop(1, "rgba(217, 119, 36, 0)");
-      ctx.fillStyle = simpleGlow;
-      ctx.fillRect(0, 0, width * 0.38, height);
+    if (!skipSunlightInEarthView) {
+      drawEarthDetailSunlight(0, cy, 1, 1, er);
     }
 
     // Moon orbit ring
@@ -3481,13 +3534,13 @@
 
     // Clean labels if Orbit Labels enabled
     if (state.showLabels) {
-      ctx.font = "500 10px Inter, -apple-system, sans-serif";
+      ctx.font = "500 10px 'Google Sans', -apple-system, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = isSimple ? "#525660" : (isAmoled ? "#a1a1aa" : "rgba(210, 224, 245, 0.78)");
       ctx.fillText(moon.name, mx, my + mr + 13);
 
-      ctx.font = "500 9px Inter, -apple-system, sans-serif";
+      ctx.font = "500 9px 'Google Sans', -apple-system, sans-serif";
       ctx.fillStyle = isSimple ? "rgba(217, 119, 36, 0.72)" : "rgba(246, 196, 83, 0.62)";
       ctx.textAlign = "left";
       ctx.fillText("SUNLIGHT →", 10, cy);
@@ -3556,6 +3609,7 @@
   // so releasing a swipe continues from the exact rendered frame with zero flash.
   let skipSunInViews = false;
   let skipEarthInViews = false;
+  let skipSunlightInEarthView = false;
 
   function getSolarSunBaseRadius() {
     const availHalfH = Math.max(72, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy));
@@ -3764,23 +3818,45 @@
   function renderViewPair(fromView, toView, dir, p, nowSec) {
     const clamped = Math.max(0, Math.min(1, p));
 
-    // Seamless zoom-into-Earth transition between Earth Orbit (2) and Earth View (3)
-    const persistEarth =
+    // Seamless zoom-into-Earth transition for BOTH Earth Orbit (2) <-> Earth View (3)
+    // and direct Solar System (1) <-> Earth View (3)
+    const isOrbitEarth =
       (fromView === "orbit" && toView === "earth") ||
       (fromView === "earth" && toView === "orbit");
+    const isSolarEarth =
+      (fromView === "solar" && toView === "earth") ||
+      (fromView === "earth" && toView === "solar");
 
-    if (persistEarth) {
-      const u = fromView === "orbit" ? clamped : (1 - clamped); // 0 = orbit, 1 = earth detail
+    if (isOrbitEarth || isSolarEarth) {
+      const bgView = isSolarEarth ? "solar" : "orbit";
+      const u = fromView === bgView ? clamped : (1 - clamped); // 0 = solar/orbit, 1 = earth detail
 
-      // Compute exact View 2 (orbit) Earth state
-      const orbitSettle = getSettleAmount("orbit", nowSec);
-      const visualDoy = state.doyFloat - orbitSettle * 28;
-      const orbitMs = Date.UTC(state.year, 0, 1) + visualDoy * 86400000;
-      const solarState = getSolarStateAtMs(orbitMs);
-      const orbitP = orbitPoint(solarState);
-      const orbitEr = Math.max(12, Math.min(20, baseRadius * (state.theme === "surreal" ? 0.095 : 0.085)));
-      const orbitSunAngle = Math.atan2(cy - orbitP.y, cx - orbitP.x);
-      const orbitSpin = (state.doyFloat * 0.55) % (Math.PI * 2);
+      let startP, startEr, startSunAngle, startSpin;
+      if (isSolarEarth) {
+        // Compute exact View 1 (solar) Earth state
+        const availHalfH = Math.max(72, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy));
+        const maxR = Math.max(76, Math.min((width - (state.showLabels ? 110 : 60)) * 0.46, availHalfH * 0.92));
+        const earthPl = PLANETS.find(pl => pl.isEarth) || PLANETS[2];
+        const solarSettle = getSettleAmount("solar", nowSec);
+        const nowMs = Date.UTC(state.year, 0, 1) + state.doyFloat * 86400000;
+        const daysSinceJ2000 = (nowMs - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000;
+        const earthPos = getSolarStateAtMs(nowMs);
+        const lon = normDeg(earthPos.lambdaEarth - solarSettle * 34);
+        startP = planetOrbitPoint(earthPl, lon, maxR);
+        startEr = Math.max(4, earthPl.size * Math.max(0.75, Math.min(1.22, maxR / 210)));
+        startSunAngle = Math.atan2(cy - startP.y, cx - startP.x);
+        startSpin = (daysSinceJ2000 * 0.55 + nowSec * 0.06) % (Math.PI * 2);
+      } else {
+        // Compute exact View 2 (orbit) Earth state
+        const orbitSettle = getSettleAmount("orbit", nowSec);
+        const visualDoy = state.doyFloat - orbitSettle * 28;
+        const orbitMs = Date.UTC(state.year, 0, 1) + visualDoy * 86400000;
+        const solarState = getSolarStateAtMs(orbitMs);
+        startP = orbitPoint(solarState);
+        startEr = Math.max(12, Math.min(20, baseRadius * (state.theme === "surreal" ? 0.095 : 0.085)));
+        startSunAngle = Math.atan2(cy - startP.y, cx - startP.x);
+        startSpin = (state.doyFloat * 0.55) % (Math.PI * 2);
+      }
 
       // Compute exact View 3 (earth detail) Earth state
       const bandH = Math.max(160, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy) * 2);
@@ -3793,28 +3869,39 @@
       const earthSettle = getSettleAmount("earth", nowSec);
       const detailSpin = ((simMs / 86400000) % 1) * Math.PI * 2 + (state.playing ? 0 : nowSec * 0.015) - earthSettle * Math.PI * 0.85;
 
-      // Smooth camera zoom into Earth (orbit expands outward centered on Earth itself)
-      const orbitScale = 1 + u * 2.15;
-      const orbitAlpha = Math.max(0, 1 - u * 1.45);
+      // Smooth camera zoom into Earth (background view expands outward centered on Earth itself)
+      const bgScale = 1 + u * (isSolarEarth ? 2.4 : 2.15);
+      const bgAlpha = Math.max(0, 1 - u * 1.45);
       const detailScale = 0.62 + u * 0.38;
       const detailAlpha = Math.min(1, Math.max(0, (u - 0.1) / 0.9));
 
+      // Travel View 3 sunlight smoothly between the Sun's live screen position and (0, cy) un-boxed
+      const sunScreenX = Math.max(-width * 0.2, Math.min(width * 1.2, startP.x + (cx - startP.x) * bgScale));
+      const sunScreenY = Math.max(-height * 0.15, Math.min(height * 1.15, startP.y + (cy - startP.y) * bgScale));
+      const sunEase = u * u * (3 - 2 * u);
+      const sunGlowX = sunScreenX + (0 - sunScreenX) * sunEase;
+      const sunGlowY = sunScreenY + (cy - sunScreenY) * sunEase;
+      const sunGlowAlpha = Math.max(0, Math.min(1, u * 1.15));
+      drawEarthDetailSunlight(sunGlowX, sunGlowY, sunGlowAlpha, u, detailEr);
+
       skipEarthInViews = true;
+      skipSunlightInEarthView = true;
       try {
-        drawTransformedView("orbit", nowSec, orbitAlpha, orbitScale, 0, orbitP.x, orbitP.y);
+        drawTransformedView(bgView, nowSec, bgAlpha, bgScale, 0, startP.x, startP.y);
         drawTransformedView("earth", nowSec, detailAlpha, detailScale, 0, cx, cy);
       } finally {
         skipEarthInViews = false;
+        skipSunlightInEarthView = false;
       }
 
       // Interpolated persistent Earth gliding smoothly between orbital position and center stage
-      const ex = orbitP.x + (cx - orbitP.x) * u;
-      const ey = orbitP.y + (cy - orbitP.y) * u;
-      const er = orbitEr * Math.pow(detailEr / orbitEr, u);
-      const dAng = Math.atan2(Math.sin(detailSunAngle - orbitSunAngle), Math.cos(detailSunAngle - orbitSunAngle));
-      const sunAng = orbitSunAngle + dAng * u;
-      const dSpin = Math.atan2(Math.sin(detailSpin - orbitSpin), Math.cos(detailSpin - orbitSpin));
-      const spin = orbitSpin + dSpin * u;
+      const ex = startP.x + (cx - startP.x) * u;
+      const ey = startP.y + (cy - startP.y) * u;
+      const er = startEr * Math.pow(detailEr / startEr, u);
+      const dAng = Math.atan2(Math.sin(detailSunAngle - startSunAngle), Math.cos(detailSunAngle - startSunAngle));
+      const sunAng = startSunAngle + dAng * u;
+      const dSpin = Math.atan2(Math.sin(detailSpin - startSpin), Math.cos(detailSpin - startSpin));
+      const spin = startSpin + dSpin * u;
 
       drawPersistentTransitionEarth(ex, ey, er, sunAng, spin, nowSec, u);
       return;
@@ -5360,4 +5447,7 @@
   }
   if (rafId !== null) cancelAnimationFrame(rafId);
   rafId = requestAnimationFrame(tick);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { renderOrbit(performance.now()); });
+  }
 })();
