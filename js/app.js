@@ -4,7 +4,7 @@
   /* ----------------------------------------------------------
      Constants & Helpers
   ---------------------------------------------------------- */
-  const APP_VERSION = "1.2.2";
+  const APP_VERSION = "2.0";
   // Auto-reload once if a newer version.json is deployed (fixes static-host caching on GitHub Pages)
   if (window.location.protocol === "http:" || window.location.protocol === "https:") {
     fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })
@@ -1188,13 +1188,26 @@
   // Real NASA Blue Marble / Black Marble satellite imagery via CORS-enabled jsDelivr CDN
   // Automatically falls back to the built-in procedural Earth if offline or blocked.
   let realEarthState = "idle"; // "idle" | "loading" | "ready" | "error"
+  // Self-hosted Hyper Realism 2K Earth maps (falls back to jsDelivr if local files aren't added yet, then procedural Earth)
   const REAL_EARTH_URLS = {
+    day:      "assets/textures/earth-blue-marble.jpg",
+    night:    "assets/textures/earth-night.jpg",
+    water:    "assets/textures/earth-water.png",
+    topology: "assets/textures/earth-topology.png",
+    clouds:   "assets/textures/2k_earth_clouds.jpg"
+  };
+
+  const REAL_EARTH_FALLBACK_URLS = {
     day:      "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg",
     night:    "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-night.jpg",
     water:    "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-water.png",
     topology: "https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-topology.png",
     clouds:   "https://cdn.jsdelivr.net/gh/Siqister/files/2k_earth_clouds.jpg"
   };
+
+  function loadEarthMap(key) {
+    return loadCorsImg(REAL_EARTH_URLS[key]).catch(() => loadCorsImg(REAL_EARTH_FALLBACK_URLS[key]));
+  }
 
   function loadCorsImg(url) {
     return new Promise((resolve, reject) => {
@@ -1218,11 +1231,11 @@
     if (realEarthState !== "idle") return;
     realEarthState = "loading";
     Promise.all([
-      loadCorsImg(REAL_EARTH_URLS.day),
-      loadCorsImg(REAL_EARTH_URLS.night).catch(() => null),
-      loadCorsImg(REAL_EARTH_URLS.water).catch(() => null),
-      loadCorsImg(REAL_EARTH_URLS.topology).catch(() => null),
-      loadCorsImg(REAL_EARTH_URLS.clouds).catch(() => null)
+      loadEarthMap("day"),
+      loadEarthMap("night").catch(() => null),
+      loadEarthMap("water").catch(() => null),
+      loadEarthMap("topology").catch(() => null),
+      loadEarthMap("clouds").catch(() => null)
     ]).then(([dayImg, nightImg, waterImg, topoImg, cloudImg]) => {
       const W = 2048, H = 1024;
       const dayData = sampleImgData(dayImg, W, H);
@@ -4596,10 +4609,157 @@
     refreshAllUI();
   });
 
+  const menuViewport = document.getElementById("menuViewport");
+  const menuPageRoot = document.getElementById("menuPageRoot");
+  const menuPageDetail = document.getElementById("menuPageDetail");
+  const menuBackBtn = document.getElementById("menuBackBtn");
+  const menuDetailTitle = document.getElementById("menuDetailTitle");
+  const menuSectionLabels = {
+    theme: "Theme",
+    visibility: "Show / Hide",
+    solar: "Solar System",
+    location: "Location & Time",
+    backup: "Backup"
+  };
+  let activeMenuSection = null;
+  let menuResetTimer = null;
+
+  function syncMenuHeight(targetEl) {
+    if (!menuViewport || !targetEl) return;
+    const h = targetEl.offsetHeight;
+    if (h > 0) menuViewport.style.height = `${h}px`;
+  }
+
+  function openMenuSection(key) {
+    if (!settingsMenu || !menuPageDetail || !menuPageRoot) return;
+    activeMenuSection = key;
+    settingsMenu.querySelectorAll(".menu-section").forEach(sec => {
+      sec.classList.toggle("is-active", sec.dataset.menuSection === key);
+    });
+    if (menuDetailTitle) menuDetailTitle.textContent = menuSectionLabels[key] || "Settings";
+    if (menuViewport) menuViewport.style.height = `${menuPageRoot.offsetHeight}px`;
+    menuPageDetail.setAttribute("aria-hidden", "false");
+    menuPageRoot.setAttribute("aria-hidden", "true");
+    if (menuViewport) void menuViewport.offsetHeight;
+    settingsMenu.classList.add("is-detail");
+    requestAnimationFrame(() => syncMenuHeight(menuPageDetail));
+  }
+
+  function closeMenuSection(instant = false) {
+    if (!settingsMenu || !menuPageRoot || !menuPageDetail) return;
+    activeMenuSection = null;
+    if (instant) {
+      settingsMenu.classList.add("is-dragging");
+      settingsMenu.classList.remove("is-detail");
+      menuPageDetail.style.transform = "";
+      menuPageDetail.style.opacity = "";
+      menuPageRoot.style.transform = "";
+      menuPageRoot.style.opacity = "";
+      if (menuViewport) menuViewport.style.height = "";
+      menuPageDetail.setAttribute("aria-hidden", "true");
+      menuPageRoot.setAttribute("aria-hidden", "false");
+      void settingsMenu.offsetWidth;
+      settingsMenu.classList.remove("is-dragging");
+      return;
+    }
+    if (menuViewport) menuViewport.style.height = `${menuPageDetail.offsetHeight}px`;
+    menuPageDetail.style.transform = "";
+    menuPageDetail.style.opacity = "";
+    menuPageRoot.style.transform = "";
+    menuPageRoot.style.opacity = "";
+    menuPageDetail.setAttribute("aria-hidden", "true");
+    menuPageRoot.setAttribute("aria-hidden", "false");
+    if (menuViewport) void menuViewport.offsetHeight;
+    settingsMenu.classList.remove("is-detail");
+    requestAnimationFrame(() => {
+      syncMenuHeight(menuPageRoot);
+      setTimeout(() => {
+        if (!activeMenuSection && menuViewport) menuViewport.style.height = "";
+      }, 360);
+    });
+  }
+
   function setMenuOpen(open) {
+    if (menuResetTimer) {
+      clearTimeout(menuResetTimer);
+      menuResetTimer = null;
+    }
     settingsMenu.classList.toggle("open", open);
     menuToggleBtn.classList.toggle("open", open);
     menuToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) {
+      if (menuViewport && menuPageRoot && !settingsMenu.classList.contains("is-detail")) {
+        menuViewport.style.height = "";
+      }
+    } else {
+      menuResetTimer = setTimeout(() => {
+        if (!settingsMenu.classList.contains("open")) closeMenuSection(true);
+      }, 260);
+    }
+  }
+
+  settingsMenu.querySelectorAll(".menu-cat-row").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openMenuSection(btn.dataset.menuTarget);
+    });
+  });
+
+  if (menuBackBtn) {
+    menuBackBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeMenuSection(false);
+    });
+  }
+
+  // Android-style swipe right inside detail view to slide smoothly back to root menu
+  if (menuPageDetail) {
+    let menuDrag = null;
+    menuPageDetail.addEventListener("pointerdown", (e) => {
+      if (!activeMenuSection || !settingsMenu.classList.contains("is-detail")) return;
+      if (e.target.closest("input, button, select, textarea, .switch")) return;
+      menuDrag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, active: false, dx: 0 };
+    });
+    menuPageDetail.addEventListener("pointermove", (e) => {
+      if (!menuDrag || e.pointerId !== menuDrag.id) return;
+      const dx = e.clientX - menuDrag.startX;
+      const dy = e.clientY - menuDrag.startY;
+      if (!menuDrag.active) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) { menuDrag = null; return; }
+        if (dx > 10 && Math.abs(dx) > Math.abs(dy)) {
+          menuDrag.active = true;
+          settingsMenu.classList.add("is-dragging");
+        } else {
+          return;
+        }
+      }
+      const clamped = Math.max(0, dx);
+      menuDrag.dx = clamped;
+      const w = Math.max(200, menuViewport ? menuViewport.offsetWidth : 276);
+      const frac = Math.min(1, clamped / w);
+      menuPageDetail.style.transform = `translateX(${clamped}px)`;
+      menuPageDetail.style.opacity = `${1 - frac * 0.55}`;
+      menuPageRoot.style.transform = `translateX(${-28 + frac * 28}%) scale(${0.97 + frac * 0.03})`;
+      menuPageRoot.style.opacity = `${frac}`;
+    });
+    const endMenuDrag = () => {
+      if (!menuDrag) return;
+      const wasActive = menuDrag.active;
+      const dx = menuDrag.dx;
+      menuDrag = null;
+      if (!wasActive) return;
+      settingsMenu.classList.remove("is-dragging");
+      if (dx > 56) {
+        closeMenuSection(false);
+      } else {
+        menuPageDetail.style.transform = "";
+        menuPageDetail.style.opacity = "";
+        menuPageRoot.style.transform = "";
+        menuPageRoot.style.opacity = "";
+      }
+    };
+    menuPageDetail.addEventListener("pointerup", endMenuDrag);
+    menuPageDetail.addEventListener("pointercancel", endMenuDrag);
   }
 
   menuToggleBtn.addEventListener("click", e => {
@@ -5002,7 +5162,9 @@
     el.classList.remove("is-visible");
     void el.offsetWidth; // force reflow so opacity:0 commits before transition
     requestAnimationFrame(() => {
-      el.classList.add("is-visible");
+      requestAnimationFrame(() => {
+        el.classList.add("is-visible");
+      });
     });
   }
 
@@ -5382,15 +5544,13 @@
   }
   if (editNameBtn) {
     editNameBtn.addEventListener("click", () => {
-      if (settingsMenu) settingsMenu.classList.remove("open");
-      if (menuToggleBtn) menuToggleBtn.setAttribute("aria-expanded", "false");
+      setMenuOpen(false);
       openNamePrompt("edit");
     });
   }
   if (replayIntroBtn) {
     replayIntroBtn.addEventListener("click", () => {
-      if (settingsMenu) settingsMenu.classList.remove("open");
-      if (menuToggleBtn) menuToggleBtn.setAttribute("aria-expanded", "false");
+      setMenuOpen(false);
       beginFullIntro(true);
     });
   }
@@ -5449,5 +5609,454 @@
   rafId = requestAnimationFrame(tick);
   if (document.fonts && document.fonts.ready) {
     document.fonts.ready.then(() => { renderOrbit(performance.now()); });
+  }
+  if ("serviceWorker" in navigator && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+
+  /* ----------------------------------------------------------
+     Backup: CSV (Void & Google) / ICS / JSON Import & Export
+  ---------------------------------------------------------- */
+  const importEventsBtn = document.getElementById("importEventsBtn");
+  const exportEventsBtn = document.getElementById("exportEventsBtn");
+  const exportIcsBtn = document.getElementById("exportIcsBtn");
+  const exportJsonBtn = document.getElementById("exportJsonBtn");
+  const importEventsInput = document.getElementById("importEventsInput");
+
+  function closeMenuQuietly() {
+    setMenuOpen(false);
+  }
+
+  function triggerDownload(content, mime, filename) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function normalizeImportDate(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (slash) {
+      const mm = slash[1].padStart(2, "0");
+      const dd = slash[2].padStart(2, "0");
+      return `${slash[3]}-${mm}-${dd}`;
+    }
+    const ymdSlash = s.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    if (ymdSlash) {
+      return `${ymdSlash[1]}-${ymdSlash[2].padStart(2, "0")}-${ymdSlash[3].padStart(2, "0")}`;
+    }
+    const compact = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (compact) return `${compact[1]}-${compact[2]}-${compact[3]}`;
+    return "";
+  }
+
+  function normalizeImportTime(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const hm24 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (hm24) {
+      const hh = Number(hm24[1]);
+      const mm = Number(hm24[2]);
+      if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+        return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+      }
+      return "";
+    }
+    const hm12 = s.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+    if (hm12) {
+      let hh = Number(hm12[1]);
+      const mm = Number(hm12[2]);
+      const ap = hm12[3].toUpperCase();
+      if (hh < 1 || hh > 12 || mm < 0 || mm > 59) return "";
+      if (ap === "AM") hh = hh === 12 ? 0 : hh;
+      else hh = hh === 12 ? 12 : hh + 12;
+      return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    }
+    return "";
+  }
+
+  function csvEscape(val) {
+    const s = String(val ?? "");
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function parseCsvRows(text) {
+    const rows = [];
+    let row = [];
+    let field = "";
+    let inQuotes = false;
+    const src = text.replace(/^\uFEFF/, "");
+    for (let i = 0; i < src.length; i++) {
+      const ch = src[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (src[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ",") {
+          row.push(field);
+          field = "";
+        } else if (ch === "\r") {
+          if (src[i + 1] === "\n") i++;
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = "";
+        } else if (ch === "\n") {
+          row.push(field);
+          rows.push(row);
+          row = [];
+          field = "";
+        } else {
+          field += ch;
+        }
+      }
+    }
+    if (field.length > 0 || row.length > 0) {
+      row.push(field);
+      rows.push(row);
+    }
+    return rows.filter(r => r.some(cell => cell.trim() !== ""));
+  }
+
+  function parseCsvEvents(text) {
+    const rows = parseCsvRows(text);
+    if (rows.length < 2) return [];
+    const header = rows[0].map(h => h.trim().toLowerCase());
+    const findCol = (aliases) => {
+      for (const a of aliases) {
+        const idx = header.indexOf(a);
+        if (idx >= 0) return idx;
+      }
+      return -1;
+    };
+    const iId = findCol(["id", "uid"]);
+    const iTitle = findCol(["title", "subject", "summary", "event", "name"]);
+    const iDate = findCol(["date", "start date", "start"]);
+    const iTime = findCol(["time", "start time"]);
+    const iColor = findCol(["color"]);
+    const iNotes = findCol(["notes", "description", "memo"]);
+    if (iTitle === -1 || iDate === -1) return null;
+
+    const out = [];
+    for (let r = 1; r < rows.length; r++) {
+      const cols = rows[r];
+      out.push({
+        id: iId >= 0 ? (cols[iId] || "").trim() : "",
+        title: (cols[iTitle] || "").trim(),
+        date: normalizeImportDate(cols[iDate] || ""),
+        time: iTime >= 0 ? normalizeImportTime(cols[iTime] || "") : "",
+        color: iColor >= 0 ? (cols[iColor] || "").trim() : "",
+        notes: iNotes >= 0 ? (cols[iNotes] || "").trim() : ""
+      });
+    }
+    return out;
+  }
+
+  function icsUnescape(val) {
+    return String(val || "")
+      .replace(/\\[nN]/g, "\n")
+      .replace(/\\,/g, ",")
+      .replace(/\\;/g, ";")
+      .replace(/\\\\/g, "\\");
+  }
+
+  function icsEscape(val) {
+    return String(val || "")
+      .replace(/\\/g, "\\\\")
+      .replace(/;/g, "\\;")
+      .replace(/,/g, "\\,")
+      .replace(/\r?\n/g, "\\n");
+  }
+
+  function parseIcsDateTime(raw) {
+    const s = String(raw || "").trim();
+    const dateOnly = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (dateOnly) {
+      return { date: `${dateOnly[1]}-${dateOnly[2]}-${dateOnly[3]}`, time: "" };
+    }
+    const dt = s.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/i);
+    if (!dt) return { date: "", time: "" };
+    const yy = Number(dt[1]), mo = Number(dt[2]), dd = Number(dt[3]);
+    const hh = Number(dt[4]), mi = Number(dt[5]), ss = Number(dt[6] || "0");
+    if (dt[7]) {
+      const d = new Date(Date.UTC(yy, mo - 1, dd, hh, mi, ss));
+      return {
+        date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`,
+        time: `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+      };
+    }
+    return {
+      date: `${dt[1]}-${dt[2]}-${dt[3]}`,
+      time: `${dt[4]}:${dt[5]}`
+    };
+  }
+
+  function parseIcsEvents(text) {
+    const unfolded = String(text || "").replace(/^\uFEFF/, "").replace(/\r?\n[ \t]/g, "");
+    const lines = unfolded.split(/\r?\n/);
+    const out = [];
+    let cur = null;
+    for (const line of lines) {
+      if (line === "BEGIN:VEVENT") {
+        cur = {};
+        continue;
+      }
+      if (line === "END:VEVENT") {
+        if (cur && cur.title && cur.date) out.push(cur);
+        cur = null;
+        continue;
+      }
+      if (!cur) continue;
+      const colon = line.indexOf(":");
+      if (colon === -1) continue;
+      const keyPart = line.slice(0, colon);
+      const val = line.slice(colon + 1);
+      const key = keyPart.split(";")[0].toUpperCase();
+      if (key === "UID") cur.id = icsUnescape(val).trim();
+      else if (key === "SUMMARY") cur.title = icsUnescape(val).trim();
+      else if (key === "DESCRIPTION") cur.notes = icsUnescape(val).trim();
+      else if (key === "DTSTART") {
+        const parsed = parseIcsDateTime(val);
+        cur.date = parsed.date;
+        cur.time = parsed.time;
+      }
+    }
+    return out;
+  }
+
+  function mergeImportedEvents(candidates) {
+    const existingIds = new Set(state.events.map(e => e.id).filter(Boolean));
+    const existingSigs = new Set(
+      state.events.map(e => `${e.date}|${e.time || ""}|${(e.title || "").trim().toLowerCase()}`)
+    );
+    let added = 0;
+    let skipped = 0;
+    for (const item of candidates) {
+      const title = String(item.title || "").trim().slice(0, 140);
+      const date = normalizeImportDate(item.date || "");
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        skipped++;
+        continue;
+      }
+      const time = normalizeImportTime(item.time || "");
+      const rawColor = String(item.color || "").trim();
+      const color = /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : "#5ea8ef";
+      const notes = String(item.notes || "").trim();
+      const rawId = String(item.id || "").trim();
+      const sig = `${date}|${time}|${title.toLowerCase()}`;
+      if ((rawId && existingIds.has(rawId)) || existingSigs.has(sig)) {
+        skipped++;
+        continue;
+      }
+      const id = rawId || `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${added}`;
+      state.events.push({ id, title, date, time, notes, color });
+      existingIds.add(id);
+      existingSigs.add(sig);
+      added++;
+    }
+    return { added, skipped };
+  }
+
+  function restoreBackupPrefs(p) {
+    if (!p || typeof p !== "object") return false;
+    if (p.theme === "observatory" || p.theme === "surreal" || p.theme === "simple" || p.theme === "amoled" || p.theme === "hyperreal") state.theme = p.theme;
+    if (typeof p.weekStart === "number") state.weekStart = p.weekStart === 1 ? 1 : 0;
+    if (typeof p.hour12 === "boolean") state.hour12 = p.hour12;
+    if (p.hemisphere === "north" || p.hemisphere === "south") state.hemisphere = p.hemisphere;
+    if (typeof p.showLabels === "boolean") state.showLabels = p.showLabels;
+    if (typeof p.showDegrees === "boolean") state.showDegrees = p.showDegrees;
+    if (typeof p.trueEccentricity === "boolean") state.trueEccentricity = p.trueEccentricity;
+    if (p.renderQuality === "native" || p.renderQuality === "high" || p.renderQuality === "ultra") state.renderQuality = p.renderQuality;
+    if (typeof p.userName === "string") state.userName = p.userName.slice(0, 32);
+    if (typeof p.userLat === "number" && typeof p.userLon === "number") {
+      state.userLat = p.userLat;
+      state.userLon = p.userLon;
+    }
+    if (typeof p.userLocationLabel === "string") state.userLocationLabel = p.userLocationLabel;
+    if (typeof p.birthDate === "string") state.birthDate = p.birthDate;
+    savePrefs();
+    applyTheme();
+    updatePrefButtons();
+    updateBannerGreeting();
+    updateBannerClock();
+    resizeCanvas();
+    return true;
+  }
+
+  function exportEventsToCsv() {
+    if (!state.events || state.events.length === 0) {
+      showToast("No events to export");
+      return;
+    }
+    const header = ["id", "title", "date", "time", "color", "notes"];
+    const lines = [header.join(",")];
+    for (const ev of state.events) {
+      lines.push([
+        csvEscape(ev.id || ""),
+        csvEscape(ev.title || ""),
+        csvEscape(ev.date || ""),
+        csvEscape(ev.time || ""),
+        csvEscape(ev.color || "#5ea8ef"),
+        csvEscape(ev.notes || "")
+      ].join(","));
+    }
+    const todayIso = toISODate(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+    triggerDownload(lines.join("\r\n") + "\r\n", "text/csv;charset=utf-8;", `void-calendar-events-${todayIso}.csv`);
+    closeMenuQuietly();
+    showToast(`Exported ${state.events.length} event${state.events.length === 1 ? "" : "s"} (CSV)`);
+  }
+
+  function exportEventsToIcs() {
+    if (!state.events || state.events.length === 0) {
+      showToast("No events to export");
+      return;
+    }
+    const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+    const lines = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Void Calendar//EN",
+      "CALSCALE:GREGORIAN"
+    ];
+    for (const ev of state.events) {
+      const compactDate = String(ev.date || "").replace(/-/g, "");
+      if (!/^\d{8}$/.test(compactDate)) continue;
+      lines.push("BEGIN:VEVENT");
+      lines.push(`UID:${icsEscape(ev.id || `ev_${compactDate}_${Math.random().toString(36).slice(2, 6)}`)}@void-calendar`);
+      lines.push(`DTSTAMP:${stamp}`);
+      const t = normalizeImportTime(ev.time || "");
+      if (t) {
+        lines.push(`DTSTART:${compactDate}T${t.replace(":", "")}00`);
+      } else {
+        lines.push(`DTSTART;VALUE=DATE:${compactDate}`);
+      }
+      lines.push(`SUMMARY:${icsEscape(ev.title || "Untitled Event")}`);
+      if (ev.notes) lines.push(`DESCRIPTION:${icsEscape(ev.notes)}`);
+      lines.push("END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    const todayIso = toISODate(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+    triggerDownload(lines.join("\r\n") + "\r\n", "text/calendar;charset=utf-8;", `void-calendar-events-${todayIso}.ics`);
+    closeMenuQuietly();
+    showToast(`Exported ${state.events.length} event${state.events.length === 1 ? "" : "s"} (ICS)`);
+  }
+
+  function exportBackupToJson() {
+    const payload = {
+      app: "Void Calendar",
+      version: APP_VERSION,
+      exportedAt: new Date().toISOString(),
+      events: state.events || [],
+      prefs: {
+        theme: state.theme,
+        weekStart: state.weekStart,
+        hour12: !!state.hour12,
+        hemisphere: state.hemisphere,
+        showLabels: !!state.showLabels,
+        showDegrees: !!state.showDegrees,
+        trueEccentricity: !!state.trueEccentricity,
+        renderQuality: state.renderQuality || "native",
+        userName: state.userName || "",
+        userLat: state.userLat,
+        userLon: state.userLon,
+        userLocationLabel: state.userLocationLabel || "",
+        birthDate: state.birthDate || ""
+      }
+    };
+    const todayIso = toISODate(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+    triggerDownload(JSON.stringify(payload, null, 2) + "\n", "application/json;charset=utf-8;", `void-calendar-backup-${todayIso}.json`);
+    closeMenuQuietly();
+    showToast("Exported full JSON backup");
+  }
+
+  async function importBackupFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const name = (file.name || "").toLowerCase();
+      const trimmed = text.replace(/^\uFEFF/, "").trim();
+      let candidates = null;
+      let restoredPrefs = false;
+
+      if (name.endsWith(".ics") || /^BEGIN:VCALENDAR/i.test(trimmed)) {
+        candidates = parseIcsEvents(text);
+      } else if (name.endsWith(".json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          candidates = parsed;
+        } else if (parsed && typeof parsed === "object") {
+          candidates = Array.isArray(parsed.events) ? parsed.events : [];
+          restoredPrefs = restoreBackupPrefs(parsed.prefs);
+        } else {
+          showToast("Invalid JSON backup");
+          return;
+        }
+      } else {
+        candidates = parseCsvEvents(text);
+        if (candidates === null) {
+          showToast("CSV needs Title/Subject and Date columns");
+          return;
+        }
+      }
+
+      const { added, skipped } = mergeImportedEvents(candidates || []);
+      if (added > 0 || restoredPrefs) {
+        saveEvents();
+        refreshAllUI();
+      }
+      closeMenuQuietly();
+      if (added > 0 && skipped > 0) {
+        showToast(`Imported ${added} event${added === 1 ? "" : "s"} (${skipped} skipped)`);
+      } else if (added > 0) {
+        showToast(`Imported ${added} event${added === 1 ? "" : "s"}`);
+      } else if (restoredPrefs) {
+        showToast("Backup settings restored");
+      } else {
+        showToast("No new events imported");
+      }
+    } catch (_) {
+      showToast("Could not read backup file");
+    } finally {
+      if (importEventsInput) importEventsInput.value = "";
+    }
+  }
+
+  if (exportEventsBtn) exportEventsBtn.addEventListener("click", exportEventsToCsv);
+  if (exportIcsBtn) exportIcsBtn.addEventListener("click", exportEventsToIcs);
+  if (exportJsonBtn) exportJsonBtn.addEventListener("click", exportBackupToJson);
+  if (importEventsBtn && importEventsInput) {
+    importEventsBtn.addEventListener("click", () => importEventsInput.click());
+    importEventsInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) importBackupFile(file);
+    });
+  }
+
+  // Ask browser to keep PWA storage persistent against automatic eviction
+  if (navigator.storage && typeof navigator.storage.persist === "function" &&
+      (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+    navigator.storage.persisted().then((already) => {
+      if (!already) navigator.storage.persist().catch(() => {});
+    }).catch(() => {});
   }
 })();

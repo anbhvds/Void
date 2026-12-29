@@ -4,8 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Void Calendar</title>
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Void" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
   <link rel="preload" href="assets/fonts/GoogleSans-Variable.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=1.2.2">
+  <link rel="stylesheet" href="css/styles.css?v=2.0">
 </head>
 <body class="is-startup">
   <div class="app-shell">
@@ -26,105 +34,186 @@
             </svg>
           </button>
           <div class="settings-menu" id="settingsMenu" role="menu" aria-label="Display and solar system settings">
-            <div class="menu-group">
-              <div class="menu-group-label">Theme</div>
-              <div class="theme-grid" id="themeGrid">
-                <button class="theme-chip active" type="button" data-theme="observatory">
-                  <span class="theme-swatch" style="background:radial-gradient(circle at 35% 35%, #f6c453, #0b0f18 75%)"></span>
-                  <span>Default</span>
+            <div class="menu-viewport" id="menuViewport">
+              <!-- Root Category List -->
+              <div class="menu-page menu-page--root" id="menuPageRoot" role="menu">
+                <button class="menu-cat-row" type="button" data-menu-target="theme">
+                  <span class="menu-cat-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                  </span>
+                  <span class="menu-cat-text">
+                    <span class="menu-cat-title">Theme</span>
+                    <span class="menu-cat-sub">Palette &amp; visual style</span>
+                  </span>
+                  <svg class="menu-cat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
-                <button class="theme-chip" type="button" data-theme="surreal">
-                  <span class="theme-swatch" style="background:radial-gradient(circle at 35% 35%, #fff2c6, #5e3b8c 55%, #070a14)"></span>
-                  <span>Surreal</span>
+                <button class="menu-cat-row" type="button" data-menu-target="visibility">
+                  <span class="menu-cat-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  </span>
+                  <span class="menu-cat-text">
+                    <span class="menu-cat-title">Show / Hide</span>
+                    <span class="menu-cat-sub">Controls, metrics &amp; labels</span>
+                  </span>
+                  <svg class="menu-cat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
-                <button class="theme-chip" type="button" data-theme="simple">
-                  <span class="theme-swatch" style="background:linear-gradient(135deg, #d97724 0%, #d97724 48%, #f7f6f2 48%, #2f6690 100%)"></span>
-                  <span>Simple</span>
+                <button class="menu-cat-row" type="button" data-menu-target="solar">
+                  <span class="menu-cat-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                  </span>
+                  <span class="menu-cat-text">
+                    <span class="menu-cat-title">Solar System</span>
+                    <span class="menu-cat-sub">Orbit shape, quality &amp; week</span>
+                  </span>
+                  <svg class="menu-cat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
-                <button class="theme-chip" type="button" data-theme="amoled">
-                  <span class="theme-swatch" style="background:linear-gradient(135deg, #f5b951 0%, #f5b951 44%, #000000 44%, #7ab8ff 100%)"></span>
-                  <span>Simple (AMOLED)</span>
+                <button class="menu-cat-row" type="button" data-menu-target="location">
+                  <span class="menu-cat-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  </span>
+                  <span class="menu-cat-text">
+                    <span class="menu-cat-title">Location &amp; Time</span>
+                    <span class="menu-cat-sub">Clock, GPS, name &amp; intro</span>
+                  </span>
+                  <svg class="menu-cat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
-                <button class="theme-chip span-2" type="button" data-theme="hyperreal">
-                  <span class="theme-swatch" style="background:radial-gradient(circle at 28% 34%, #fff1b8 0%, #e88424 26%, #1f5fa8 56%, #02050c 90%); border-color:rgba(255,210,120,0.48)"></span>
-                  <span>Hyper Realism</span>
+                <button class="menu-cat-row" type="button" data-menu-target="backup">
+                  <span class="menu-cat-icon" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  </span>
+                  <span class="menu-cat-text">
+                    <span class="menu-cat-title">Backup</span>
+                    <span class="menu-cat-sub">Import &amp; export events</span>
+                  </span>
+                  <svg class="menu-cat-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
                 </button>
               </div>
-            </div>
-            <div class="menu-group">
-              <div class="menu-group-label">Show / Hide</div>
-              <label class="menu-row">
-                <span>Playback Controls</span>
-                <span class="switch">
-                  <input type="checkbox" id="visPlaybackToggle" checked />
-                  <span class="switch-track"></span>
-                </span>
-              </label>
-              <label class="menu-row">
-                <span>Orbital Metrics</span>
-                <span class="switch">
-                  <input type="checkbox" id="visMetricsToggle" checked />
-                  <span class="switch-track"></span>
-                </span>
-              </label>
-              <label class="menu-row">
-                <span>Astronomical Anchors</span>
-                <span class="switch">
-                  <input type="checkbox" id="visAnchorsToggle" checked />
-                  <span class="switch-track"></span>
-                </span>
-              </label>
-              <label class="menu-row">
-                <span>Orbit Labels</span>
-                <span class="switch">
-                  <input type="checkbox" id="toggleLabelsInput" checked />
-                  <span class="switch-track"></span>
-                </span>
-              </label>
-            </div>
-            <div class="menu-group">
-              <div class="menu-group-label">Solar System</div>
-              <div class="menu-row">
-                <span>Orbit Shape</span>
-                <button class="menu-row-btn" id="toggleEccBtn" type="button">True Orbit</button>
-              </div>
-              <div class="menu-row">
-                <span>Hemisphere</span>
-                <button class="menu-row-btn" id="toggleHemiBtn" type="button">North</button>
-              </div>
-              <div class="menu-row">
-                <span>Week Starts</span>
-                <button class="menu-row-btn" id="toggleWeekStartBtn" type="button">Sun–Sat</button>
-              </div>
-              <div class="menu-row">
-                <span>Render Quality</span>
-                <button class="menu-row-btn" id="toggleRenderQualityBtn" type="button">Native</button>
-              </div>
-            </div>
-            <div class="menu-group">
-              <div class="menu-group-label">Location &amp; Time</div>
-              <div class="menu-row">
-                <span id="tzSummaryLabel">Local Time</span>
-                <span style="font-size:11px; color:var(--text-muted);" id="tzCodeText">--</span>
-              </div>
-              <div class="menu-row">
-                <span>Clock Format</span>
-                <button class="menu-row-btn" id="toggleClockFmtBtn" type="button">24-hour</button>
-              </div>
-              <div class="menu-row">
-                <span id="locCoordsLabel">Coordinates</span>
-                <div style="display:flex; gap:5px;">
-                  <button class="menu-row-btn" id="useLocationBtn" type="button">Use GPS</button>
-                  <button class="menu-row-btn is-hidden" id="clearLocationBtn" type="button" title="Clear saved coordinates">✕</button>
+
+              <!-- Sliding Detail Page -->
+              <div class="menu-page menu-page--detail" id="menuPageDetail" aria-hidden="true">
+                <div class="menu-detail-head">
+                  <button class="menu-back-btn" id="menuBackBtn" type="button" aria-label="Back to settings">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                  <span class="menu-detail-title" id="menuDetailTitle">Settings</span>
                 </div>
-              </div>
-              <div class="menu-row">
-                <span id="userNameSummary">Your Name</span>
-                <button class="menu-row-btn" id="editNameBtn" type="button">Set</button>
-              </div>
-              <div class="menu-row">
-                <span>Opening Intro</span>
-                <button class="menu-row-btn" id="replayIntroBtn" type="button">Replay</button>
+
+                <div class="menu-group menu-section" data-menu-section="theme">
+                  <div class="theme-grid" id="themeGrid">
+                    <button class="theme-chip active" type="button" data-theme="observatory">
+                      <span class="theme-swatch" style="background:radial-gradient(circle at 35% 35%, #f6c453, #0b0f18 75%)"></span>
+                      <span>Default</span>
+                    </button>
+                    <button class="theme-chip" type="button" data-theme="surreal">
+                      <span class="theme-swatch" style="background:radial-gradient(circle at 35% 35%, #fff2c6, #5e3b8c 55%, #070a14)"></span>
+                      <span>Surreal</span>
+                    </button>
+                    <button class="theme-chip" type="button" data-theme="simple">
+                      <span class="theme-swatch" style="background:linear-gradient(135deg, #d97724 0%, #d97724 48%, #f7f6f2 48%, #2f6690 100%)"></span>
+                      <span>Simple</span>
+                    </button>
+                    <button class="theme-chip" type="button" data-theme="amoled">
+                      <span class="theme-swatch" style="background:linear-gradient(135deg, #f5b951 0%, #f5b951 44%, #000000 44%, #7ab8ff 100%)"></span>
+                      <span>Simple (AMOLED)</span>
+                    </button>
+                    <button class="theme-chip span-2" type="button" data-theme="hyperreal">
+                      <span class="theme-swatch" style="background:radial-gradient(circle at 28% 34%, #fff1b8 0%, #e88424 26%, #1f5fa8 56%, #02050c 90%); border-color:rgba(255,210,120,0.48)"></span>
+                      <span>Hyper Realism</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="menu-group menu-section" data-menu-section="visibility">
+                  <label class="menu-row">
+                    <span>Playback Controls</span>
+                    <span class="switch">
+                      <input type="checkbox" id="visPlaybackToggle" checked />
+                      <span class="switch-track"></span>
+                    </span>
+                  </label>
+                  <label class="menu-row">
+                    <span>Orbital Metrics</span>
+                    <span class="switch">
+                      <input type="checkbox" id="visMetricsToggle" checked />
+                      <span class="switch-track"></span>
+                    </span>
+                  </label>
+                  <label class="menu-row">
+                    <span>Astronomical Anchors</span>
+                    <span class="switch">
+                      <input type="checkbox" id="visAnchorsToggle" checked />
+                      <span class="switch-track"></span>
+                    </span>
+                  </label>
+                  <label class="menu-row">
+                    <span>Orbit Labels</span>
+                    <span class="switch">
+                      <input type="checkbox" id="toggleLabelsInput" checked />
+                      <span class="switch-track"></span>
+                    </span>
+                  </label>
+                </div>
+
+                <div class="menu-group menu-section" data-menu-section="solar">
+                  <div class="menu-row">
+                    <span>Orbit Shape</span>
+                    <button class="menu-row-btn" id="toggleEccBtn" type="button">True Orbit</button>
+                  </div>
+                  <div class="menu-row">
+                    <span>Hemisphere</span>
+                    <button class="menu-row-btn" id="toggleHemiBtn" type="button">North</button>
+                  </div>
+                  <div class="menu-row">
+                    <span>Week Starts</span>
+                    <button class="menu-row-btn" id="toggleWeekStartBtn" type="button">Sun–Sat</button>
+                  </div>
+                  <div class="menu-row">
+                    <span>Render Quality</span>
+                    <button class="menu-row-btn" id="toggleRenderQualityBtn" type="button">Native</button>
+                  </div>
+                </div>
+
+                <div class="menu-group menu-section" data-menu-section="location">
+                  <div class="menu-row">
+                    <span id="tzSummaryLabel">Local Time</span>
+                    <span style="font-size:11px; color:var(--text-muted);" id="tzCodeText">--</span>
+                  </div>
+                  <div class="menu-row">
+                    <span>Clock Format</span>
+                    <button class="menu-row-btn" id="toggleClockFmtBtn" type="button">24-hour</button>
+                  </div>
+                  <div class="menu-row">
+                    <span id="locCoordsLabel">Coordinates</span>
+                    <div style="display:flex; gap:5px;">
+                      <button class="menu-row-btn" id="useLocationBtn" type="button">Use GPS</button>
+                      <button class="menu-row-btn is-hidden" id="clearLocationBtn" type="button" title="Clear saved coordinates">✕</button>
+                    </div>
+                  </div>
+                  <div class="menu-row">
+                    <span id="userNameSummary">Your Name</span>
+                    <button class="menu-row-btn" id="editNameBtn" type="button">Set</button>
+                  </div>
+                  <div class="menu-row">
+                    <span>Opening Intro</span>
+                    <button class="menu-row-btn" id="replayIntroBtn" type="button">Replay</button>
+                  </div>
+                </div>
+
+                <div class="menu-group menu-section" data-menu-section="backup">
+                  <div class="menu-row">
+                    <span>Import</span>
+                    <button class="menu-row-btn" id="importEventsBtn" type="button">.csv / .ics / .json</button>
+                  </div>
+                  <div class="menu-row">
+                    <span>Export</span>
+                    <div style="display:flex; gap:5px;">
+                      <button class="menu-row-btn" id="exportEventsBtn" type="button">CSV</button>
+                      <button class="menu-row-btn" id="exportIcsBtn" type="button">ICS</button>
+                      <button class="menu-row-btn" id="exportJsonBtn" type="button">JSON</button>
+                    </div>
+                  </div>
+                  <input id="importEventsInput" type="file" accept=".csv,.ics,.json,text/csv,text/calendar,application/json" class="is-hidden" />
+                </div>
               </div>
             </div>
           </div>
@@ -304,7 +393,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <div class="startup-prompt is-hidden" id="startupPrompt" role="button" tabindex="0" aria-label="Tap to start">
-    <div class="startup-title" aria-hidden="true">Void<span class="startup-version">v1.2.2</span></div>
+    <div class="startup-title" aria-hidden="true">Void<span class="startup-version">v2.0</span></div>
     <button class="startup-prompt-pill" type="button">Tap to begin</button>
   </div>
   <button class="startup-skip is-hidden" id="startupSkip" type="button">Skip &rsaquo;</button>
@@ -329,6 +418,6 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=1.2.2" defer></script>
+  <script src="js/app.js?v=2.0" defer></script>
 </body>
 </html>
