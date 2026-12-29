@@ -4,7 +4,7 @@
   /* ----------------------------------------------------------
      Constants & Helpers
   ---------------------------------------------------------- */
-  const APP_VERSION = "2.0";
+  const APP_VERSION = "2.1";
   // Auto-reload once if a newer version.json is deployed (fixes static-host caching on GitHub Pages)
   if (window.location.protocol === "http:" || window.location.protocol === "https:") {
     fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })
@@ -400,6 +400,7 @@
     hemisphere: detectHemisphereFromTZ(USER_TZ),
     weekStart: 0, // 0 = Sun, 1 = Mon
     hour12: false, // false = 24-hour, true = 12-hour
+    calendarCollapsed: false,
     userName: "",
     hasCompletedIntro: false,
     renderQuality: "native", // "native" | "high" | "ultra"
@@ -431,6 +432,7 @@
         if (p.hemisphere === "N" || p.hemisphere === "S") state.hemisphere = p.hemisphere;
         if (p.weekStart === 0 || p.weekStart === 1) state.weekStart = p.weekStart;
         if (typeof p.hour12 === "boolean") state.hour12 = p.hour12;
+        if (typeof p.calendarCollapsed === "boolean") state.calendarCollapsed = p.calendarCollapsed;
         if (typeof p.userName === "string") state.userName = p.userName.trim().slice(0, 32);
         if (typeof p.hasCompletedIntro === "boolean") state.hasCompletedIntro = p.hasCompletedIntro;
         if (p.renderQuality === "native" || p.renderQuality === "high" || p.renderQuality === "ultra") state.renderQuality = p.renderQuality;
@@ -460,6 +462,7 @@
         hemisphere: state.hemisphere,
         weekStart: state.weekStart,
         hour12: !!state.hour12,
+        calendarCollapsed: !!state.calendarCollapsed,
         userName: state.userName || "",
         hasCompletedIntro: !!state.hasCompletedIntro,
         renderQuality: state.renderQuality || "native",
@@ -717,23 +720,33 @@
     const stageRect = rect;
     const switcherEl = typeof viewSwitcher !== "undefined" ? viewSwitcher : document.getElementById("viewSwitcher");
     const dockEl = typeof telemetryDock !== "undefined" ? telemetryDock : document.getElementById("telemetryDock");
-    // Generous vertical cushion so diagrams never crowd the view switcher or stats dock
+    const isMobLandscape = window.innerWidth <= 980 && window.innerWidth > window.innerHeight;
+    // Tighter vertical cushion on short mobile landscape screens so diagrams stay on the center line
+    const topCushion = isMobLandscape ? 26 : 38;
+    const botCushion = isMobLandscape ? 10 : 34;
     safeTopPx = switcherEl
-      ? Math.max(0, switcherEl.getBoundingClientRect().bottom - stageRect.top) + 38
-      : 148;
+      ? Math.max(0, switcherEl.getBoundingClientRect().bottom - stageRect.top) + topCushion
+      : (isMobLandscape ? 58 : 148);
     safeBottomPx = (dockEl && !dockEl.classList.contains("is-hidden"))
-      ? Math.max(0, stageRect.bottom - dockEl.getBoundingClientRect().top) + 34
-      : 36;
-    const availH = Math.max(160, height - safeTopPx - safeBottomPx);
+      ? Math.max(0, stageRect.bottom - dockEl.getBoundingClientRect().top) + botCushion
+      : (isMobLandscape ? 12 : 36);
+    const availH = Math.max(120, height - safeTopPx - safeBottomPx);
 
     normalSafeTopPx = safeTopPx;
     normalSafeBottomPx = safeBottomPx;
-    normalCy = safeTopPx + availH / 2;
+    if (isMobLandscape) {
+      // Anchor directly on the true vertical center line of the screen while keeping clear of top/bottom UI
+      const maxClearHalf = Math.max(54, availH * 0.5);
+      normalCy = Math.max(safeTopPx + maxClearHalf * 0.78, Math.min(height - safeBottomPx - maxClearHalf * 0.78, height * 0.5));
+    } else {
+      normalCy = safeTopPx + availH / 2;
+    }
 
     // Reserve explicit margin for outer milestone labels so nothing clips or crowds
     const hPad = state.showLabels ? Math.min(220, width * 0.36) : 96;
-    const vPad = state.showLabels ? Math.min(126, availH * 0.28) : 64;
-    normalBaseRadius = Math.max(64, Math.min((width - hPad) * 0.5, (availH - vPad) * 0.5));
+    const vPad = state.showLabels ? Math.min(126, availH * (isMobLandscape ? 0.20 : 0.28)) : (isMobLandscape ? 32 : 64);
+    const symHalfH = isMobLandscape ? Math.max(48, Math.min(normalCy - safeTopPx, (height - safeBottomPx) - normalCy)) : (availH * 0.5);
+    normalBaseRadius = Math.max(isMobLandscape ? 52 : 64, Math.min((width - hPad) * 0.5, symHalfH - vPad * 0.5));
 
     cx = width / 2;
     cy = normalCy;
@@ -1726,10 +1739,15 @@
 
     const ambient = isEarth ? (tex.isRealPhoto ? 0.055 : 0.045) : (name === "Moon" || name === "Mercury" ? 0.03 : 0.06);
 
+    // Clear a 4px transparent safety gutter outside pxSize so high-quality drawImage
+    // smoothing never samples stale pixels left over from a larger previous planet/Sun.
+    const clearW = Math.min(glCanvas.width, pxSize + 4);
+    const clearH = Math.min(glCanvas.height, pxSize + 4);
     gl.viewport(0, 0, pxSize, pxSize);
-    gl.scissor(0, 0, pxSize, pxSize);
+    gl.scissor(0, 0, clearW, clearH);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.scissor(0, 0, pxSize, pxSize);
 
     gl.useProgram(hyperGl.program);
     gl.activeTexture(gl.TEXTURE0);
@@ -2259,38 +2277,40 @@
     const total = daysInYear(state.year);
     const step = 2;
 
-    // Subtle orbit track
-    ctx.beginPath();
-    for (let d = 0; d <= total; d += step) {
-      const ms = Date.UTC(state.year, 0, 1) + d * 86400000;
-      const p = orbitPointFromMs(ms);
-      if (d === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
-    }
-    ctx.closePath();
-    ctx.strokeStyle = state.theme === "simple"
-      ? "rgba(24, 26, 32, 0.14)"
-      : (state.theme === "amoled" ? "rgba(255, 255, 255, 0.15)" : (state.theme === "surreal" ? "rgba(195, 214, 245, 0.18)" : "rgba(180, 200, 232, 0.16)"));
-    ctx.lineWidth = (state.theme === "simple" || state.theme === "amoled") ? 1.5 : 1.25;
-    ctx.stroke();
+    if (!skipEarthOrbitInViews) {
+      // Subtle orbit track
+      ctx.beginPath();
+      for (let d = 0; d <= total; d += step) {
+        const ms = Date.UTC(state.year, 0, 1) + d * 86400000;
+        const p = orbitPointFromMs(ms);
+        if (d === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = state.theme === "simple"
+        ? "rgba(24, 26, 32, 0.14)"
+        : (state.theme === "amoled" ? "rgba(255, 255, 255, 0.15)" : (state.theme === "surreal" ? "rgba(195, 214, 245, 0.18)" : "rgba(180, 200, 232, 0.16)"));
+      ctx.lineWidth = (state.theme === "simple" || state.theme === "amoled") ? 1.5 : 1.25;
+      ctx.stroke();
 
-    // Swept year progress arc (Jan 1 -> current date)
-    ctx.beginPath();
-    const current = Math.max(0, Math.min(total, state.doyFloat));
-    const sweepSteps = Math.max(2, Math.ceil(current));
-    for (let i = 0; i <= sweepSteps; i++) {
-      const d = (i / sweepSteps) * current;
-      const ms = Date.UTC(state.year, 0, 1) + d * 86400000;
-      const p = orbitPointFromMs(ms);
-      if (i === 0) ctx.moveTo(p.x, p.y);
-      else ctx.lineTo(p.x, p.y);
+      // Swept year progress arc (Jan 1 -> current date)
+      ctx.beginPath();
+      const current = Math.max(0, Math.min(total, state.doyFloat));
+      const sweepSteps = Math.max(2, Math.ceil(current));
+      for (let i = 0; i <= sweepSteps; i++) {
+        const d = (i / sweepSteps) * current;
+        const ms = Date.UTC(state.year, 0, 1) + d * 86400000;
+        const p = orbitPointFromMs(ms);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = state.theme === "simple"
+        ? "#2f6690"
+        : (state.theme === "amoled" ? "#7ab8ff" : (state.theme === "surreal" ? "rgba(116, 192, 255, 0.72)" : "rgba(94, 168, 239, 0.62)"));
+      ctx.lineWidth = (state.theme === "simple" || state.theme === "amoled") ? 2.6 : 2.2;
+      ctx.lineCap = "round";
+      ctx.stroke();
     }
-    ctx.strokeStyle = state.theme === "simple"
-      ? "#2f6690"
-      : (state.theme === "amoled" ? "#7ab8ff" : (state.theme === "surreal" ? "rgba(116, 192, 255, 0.72)" : "rgba(94, 168, 239, 0.62)"));
-    ctx.lineWidth = (state.theme === "simple" || state.theme === "amoled") ? 2.6 : 2.2;
-    ctx.lineCap = "round";
-    ctx.stroke();
 
     // Subtle month boundary ticks & labels
     ctx.font = "500 10px 'Google Sans', -apple-system, sans-serif";
@@ -2311,22 +2331,25 @@
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      if (state.showLabels && baseRadius >= 92) {
+      if (state.showLabels && baseRadius >= 104 && viewTransitionLabelAlpha > 0.02) {
         // Place month labels cleanly INSIDE the orbit ring so they never overlap outer milestones
         const midMs = Date.UTC(state.year, m, 15);
         const midS = getSolarStateAtMs(midMs);
         const midP = orbitPoint(midS);
-        const lDist = -Math.max(20, Math.min(28, baseRadius * 0.165));
+        const lDist = -Math.max(22, Math.min(30, baseRadius * 0.18));
         const lx = midP.x + Math.cos(midS.screenAngle) * lDist;
         const ly = midP.y + Math.sin(midS.screenAngle) * lDist;
 
         const curDate = dateFromDayOfYear(state.year, state.doyFloat);
         const isCurMonth = curDate.month === m;
+        ctx.save();
+        ctx.globalAlpha *= viewTransitionLabelAlpha;
         ctx.font = isCurMonth ? "600 9.5px 'Google Sans', -apple-system, sans-serif" : "500 9px 'Google Sans', -apple-system, sans-serif";
         ctx.fillStyle = state.theme === "simple"
           ? (isCurMonth ? "#181a20" : "rgba(82, 86, 96, 0.56)")
           : (state.theme === "amoled" ? (isCurMonth ? "#ffffff" : "rgba(161, 161, 170, 0.56)") : (isCurMonth ? "rgba(220, 236, 255, 0.95)" : "rgba(130, 148, 174, 0.58)"));
         ctx.fillText(MONTH_SHORT[m].toUpperCase(), lx, ly);
+        ctx.restore();
       }
     }
   }
@@ -2366,7 +2389,7 @@
       ctx.fillStyle = m.color;
       ctx.fill();
 
-      if (state.showLabels) {
+      if (state.showLabels && viewTransitionLabelAlpha > 0.02) {
         let lx = p.x;
         let ly = p.y;
         let align = "center";
@@ -2384,24 +2407,27 @@
         } else if (m.id === "perihelion") {
           align = "left";
           lx = p.x + 18;
-          ly = p.y - 18;
+          ly = p.y - 22;
         } else if (m.id === "dec_sol") {
           align = "left";
           lx = p.x + 18;
-          ly = p.y + 22;
+          ly = p.y + 24;
         } else if (m.id === "jun_sol") {
           align = "right";
           lx = p.x - 18;
-          ly = p.y - 22;
+          ly = p.y - 24;
         } else if (m.id === "aphelion") {
           align = "right";
           lx = p.x - 18;
-          ly = p.y + 18;
+          ly = p.y + 22;
         }
 
-        // Clamp safely inside canvas bounds
-        ly = Math.max(18, Math.min(height - 18, ly));
-        lx = Math.max(align === "right" ? 72 : 12, Math.min(width - (align === "left" ? 72 : 12), lx));
+        // Clamp safely inside canvas bounds with full label width clearance
+        ly = Math.max(20, Math.min(height - 20, ly));
+        lx = Math.max(align === "right" ? 76 : (align === "center" ? 36 : 12), Math.min(width - (align === "left" ? 76 : (align === "center" ? 36 : 12)), lx));
+
+        ctx.save();
+        ctx.globalAlpha *= viewTransitionLabelAlpha;
 
         // Subtle hairline leader tick connecting dot to label
         ctx.beginPath();
@@ -2423,6 +2449,7 @@
         ctx.font = "400 9px 'Google Sans', -apple-system, sans-serif";
         ctx.fillStyle = state.theme === "simple" ? "rgba(82, 86, 96, 0.78)" : (state.theme === "amoled" ? "rgba(161, 161, 170, 0.78)" : "rgba(138, 154, 180, 0.68)");
         ctx.fillText(`${MONTH_SHORT[m.month]} ${m.day}`, lx, ly + 6);
+        ctx.restore();
       }
 
     }
@@ -2675,8 +2702,8 @@
       ctx.arc(p.x, p.y, er, 0, Math.PI * 2);
       ctx.clip();
 
-      // Clean flat ocean
-      ctx.fillStyle = isAmoled ? "#4b89c8" : "#2f6690";
+      // Clean ocean (AMOLED matches View 3 & transition seamlessly)
+      ctx.fillStyle = isAmoled ? "#3f7ab8" : "#2f6690";
       ctx.fillRect(p.x - er, p.y - er, er * 2, er * 2);
 
       // Real stylized continents wrapped on tilted sphere
@@ -2686,12 +2713,21 @@
       drawRealEarthContinents(0, 0, er, spinPhase, isAmoled ? "#5eae8b" : "#5e8f72", null, true);
       ctx.restore();
 
-      // Crisp flat half-terminator shadow
+      // Terminator shadow (AMOLED uses seamless soft gradient matching View 3)
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(nightAngle);
-      ctx.fillStyle = isAmoled ? "rgba(0, 0, 0, 0.56)" : "rgba(24, 26, 32, 0.25)";
-      ctx.fillRect(0, -er, er, er * 2);
+      if (isAmoled) {
+        const ng = ctx.createLinearGradient(-er * 0.12, 0, er * 0.48, 0);
+        ng.addColorStop(0, "rgba(0,0,0,0)");
+        ng.addColorStop(0.5, "rgba(0,0,0,0.58)");
+        ng.addColorStop(1, "rgba(0,0,0,0.88)");
+        ctx.fillStyle = ng;
+        ctx.fillRect(-er, -er, er * 2, er * 2);
+      } else {
+        ctx.fillStyle = "rgba(24, 26, 32, 0.25)";
+        ctx.fillRect(0, -er, er, er * 2);
+      }
       ctx.restore();
 
       ctx.restore();
@@ -2730,14 +2766,14 @@
       ctx.arc(p.x, p.y, er, 0, Math.PI * 2);
       ctx.clip();
 
-      // Deep realistic ocean with sunlit specular highlight
+      // Deep realistic ocean with sunlit specular highlight (matched to View 3 & transition)
       const sx = p.x + Math.cos(sunDirAngle) * er * 0.42;
       const sy = p.y + Math.sin(sunDirAngle) * er * 0.42;
-      const ocean = ctx.createRadialGradient(sx, sy, er * 0.08, p.x, p.y, er * 1.15);
-      ocean.addColorStop(0, "#5cc0ff");
-      ocean.addColorStop(0.28, "#1f6ec2");
-      ocean.addColorStop(0.7, "#0d356b");
-      ocean.addColorStop(1, "#05142d");
+      const ocean = ctx.createRadialGradient(sx, sy, er * 0.1, p.x, p.y, er * 1.15);
+      ocean.addColorStop(0, "#62c4ff");
+      ocean.addColorStop(0.28, "#1e6ec2");
+      ocean.addColorStop(0.72, "#0c3368");
+      ocean.addColorStop(1, "#051228");
       ctx.fillStyle = ocean;
       ctx.fillRect(p.x - er, p.y - er, er * 2, er * 2);
 
@@ -2746,23 +2782,24 @@
       ctx.translate(p.x, p.y);
       ctx.rotate(AXIAL_TILT_RAD * 0.55);
 
-      drawRealEarthContinents(0, 0, er, spinPhase, "#3a885c", "rgba(182, 152, 98, 0.72)", true);
+      drawRealEarthContinents(0, 0, er, spinPhase, "#398a5d", "rgba(186, 154, 96, 0.72)", true);
 
-      // Drifting semi-transparent cloud wisps
-      const cloudPhase = (state.doyFloat * 0.82) % (Math.PI * 2);
-      ctx.fillStyle = "rgba(255, 255, 255, 0.36)";
+      // Drifting semi-transparent cloud wisps (matched identically to View 3 & transition)
+      const cloudSpin = spinPhase * 1.18;
+      ctx.fillStyle = "rgba(255,255,255,0.34)";
       const clouds = [
-        { phi: 0.8, y: -0.32, rx: 0.42, ry: 0.1 },
-        { phi: 2.2, y: 0.08, rx: 0.5, ry: 0.11 },
-        { phi: 3.9, y: 0.32, rx: 0.36, ry: 0.09 },
-        { phi: 5.1, y: -0.1, rx: 0.44, ry: 0.09 }
+        { phi: 0.5, y: -0.34, rx: 0.38, ry: 0.08 },
+        { phi: 1.7, y:  0.04, rx: 0.46, ry: 0.09 },
+        { phi: 3.0, y:  0.32, rx: 0.34, ry: 0.075 },
+        { phi: 4.3, y: -0.14, rx: 0.42, ry: 0.08 },
+        { phi: 5.5, y:  0.18, rx: 0.3,  ry: 0.065 }
       ];
       for (const c of clouds) {
-        const ang = c.phi + cloudPhase;
-        const x = Math.sin(ang) * er * 0.88;
-        if (Math.cos(ang) > -0.15) {
+        const ang = c.phi + cloudSpin;
+        const x = Math.sin(ang) * er * 0.92;
+        if (Math.cos(ang) > -0.18) {
           ctx.beginPath();
-          ctx.ellipse(x, c.y * er, c.rx * er * Math.max(0.2, Math.abs(Math.cos(ang))), c.ry * er, -0.08, 0, Math.PI * 2);
+          ctx.ellipse(x, c.y * er, c.rx * er * Math.max(0.22, Math.abs(Math.cos(ang))), c.ry * er, -0.06, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -2772,25 +2809,21 @@
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(nightAngle);
-      const shadowGrad = ctx.createLinearGradient(-er * 0.25, 0, er * 0.65, 0);
-      shadowGrad.addColorStop(0, "rgba(2, 5, 14, 0)");
-      shadowGrad.addColorStop(0.32, "rgba(68, 42, 30, 0.18)"); // subtle sunset dusk band
-      shadowGrad.addColorStop(0.55, "rgba(2, 5, 14, 0.72)");
-      shadowGrad.addColorStop(1, "rgba(2, 4, 12, 0.94)");
+      const shadowGrad = ctx.createLinearGradient(-er * 0.18, 0, er * 0.62, 0);
+      shadowGrad.addColorStop(0, "rgba(2, 6, 16, 0)");
+      shadowGrad.addColorStop(0.32, "rgba(110, 56, 34, 0.22)"); // sunset dusk band matched to View 3
+      shadowGrad.addColorStop(0.58, "rgba(2, 6, 16, 0.72)");
+      shadowGrad.addColorStop(1, "rgba(1, 3, 10, 0.94)");
       ctx.fillStyle = shadowGrad;
       ctx.fillRect(-er, -er, er * 2, er * 2);
 
-      // Faint golden city lights on the night hemisphere
-      ctx.fillStyle = "rgba(255, 210, 122, 0.68)";
-      const cities = [
-        { x: 0.36, y: -0.22 }, { x: 0.48, y: -0.1 }, { x: 0.42, y: 0.14 },
-        { x: 0.56, y: 0.06 }, { x: 0.28, y: 0.24 }, { x: 0.64, y: -0.18 }
-      ];
-      for (const ct of cities) {
-        ctx.beginPath();
-        ctx.arc(ct.x * er, ct.y * er, 0.85, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      ctx.restore();
+
+      // Real city-light clusters (matches View 3 & transition seamlessly)
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(AXIAL_TILT_RAD * 0.55);
+      drawEarthCityLights(0, 0, er, spinPhase, true, 0.72, 0.52);
       ctx.restore();
 
       // Atmospheric crescent scatter on sunlit limb
@@ -2832,10 +2865,12 @@
     ctx.arc(p.x, p.y, er, 0, Math.PI * 2);
     ctx.clip();
 
-    const ocean = ctx.createRadialGradient(p.x - er * 0.3, p.y - er * 0.3, er * 0.1, p.x, p.y, er);
-    ocean.addColorStop(0, "#75bbf7");
-    ocean.addColorStop(0.55, "#367fd1");
-    ocean.addColorStop(1, "#183e75");
+    const sxDef = p.x + Math.cos(sunDirAngle) * er * 0.36;
+    const syDef = p.y + Math.sin(sunDirAngle) * er * 0.36;
+    const ocean = ctx.createRadialGradient(sxDef, syDef, er * 0.12, p.x, p.y, er * 1.1);
+    ocean.addColorStop(0, "#70b9f6");
+    ocean.addColorStop(0.55, "#2f77c9");
+    ocean.addColorStop(1, "#143769");
     ctx.fillStyle = ocean;
     ctx.fillRect(p.x - er, p.y - er, er * 2, er * 2);
 
@@ -2843,7 +2878,7 @@
     ctx.translate(p.x, p.y);
     ctx.rotate(AXIAL_TILT_RAD * 0.55);
 
-    drawRealEarthContinents(0, 0, er, spinPhase, "rgba(76, 186, 152, 0.82)", null, true);
+    drawRealEarthContinents(0, 0, er, spinPhase, "#47a885", null, true);
 
     ctx.beginPath();
     ctx.moveTo(-er, 0);
@@ -2864,10 +2899,11 @@
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(nightAngle);
-    const shadowGrad = ctx.createLinearGradient(-er * 0.35, 0, er * 0.72, 0);
-    shadowGrad.addColorStop(0, "rgba(4, 9, 20, 0)");
-    shadowGrad.addColorStop(0.45, "rgba(4, 9, 20, 0.56)");
-    shadowGrad.addColorStop(1, "rgba(4, 9, 20, 0.88)");
+    const shadowGrad = ctx.createLinearGradient(-er * 0.18, 0, er * 0.62, 0);
+    shadowGrad.addColorStop(0, "rgba(2, 6, 16, 0)");
+    shadowGrad.addColorStop(0.32, "rgba(2, 6, 16, 0.22)");
+    shadowGrad.addColorStop(0.58, "rgba(2, 6, 16, 0.72)");
+    shadowGrad.addColorStop(1, "rgba(1, 3, 10, 0.94)");
     ctx.fillStyle = shadowGrad;
     ctx.fillRect(-er, -er, er * 2, er * 2);
     ctx.restore();
@@ -2959,6 +2995,7 @@
     const orbSteps = 96;
     for (let pi = 0; pi < PLANETS.length; pi++) {
       const pl = PLANETS[pi];
+      if (skipEarthOrbitInViews && pl.isEarth) continue;
       const lineProg = sActive ? sEase((sElapsed - pi * 0.22) / 1.15) : 1;
       if (lineProg <= 0.005) continue;
       const endStep = Math.max(1, Math.round(orbSteps * lineProg));
@@ -3019,7 +3056,7 @@
       const pSize = pl.size * Math.max(0.75, Math.min(1.22, maxR / 210));
 
       // Earth year-progress swept arc along its ellipse (Phase 3 during startup)
-      if (pl.isEarth && restIntro > 0.01) {
+      if (!skipEarthOrbitInViews && pl.isEarth && restIntro > 0.01) {
         const totalDays = daysInYear(state.year);
         const cur = Math.max(0, Math.min(totalDays, state.doyFloat)) * restIntro;
         const segs = Math.max(2, Math.ceil(cur / 3));
@@ -3145,9 +3182,9 @@
       ctx.restore(); // end startup planet scale/alpha
 
       // Optional clean non-overlapping planet label (Phase 3 during startup)
-      if (state.showLabels && restIntro > 0.01) {
+      if (state.showLabels && restIntro > 0.01 && viewTransitionLabelAlpha > 0.02) {
         ctx.save();
-        ctx.globalAlpha = restIntro;
+        ctx.globalAlpha = restIntro * viewTransitionLabelAlpha;
         const lyBase = py - pSize - 9;
         let ly = lyBase;
         const lw = pl.name.length * 5.6 + 8;
@@ -3368,14 +3405,18 @@
     } else if (isAmoled) {
       ctx.fillStyle = "#3f7ab8";
     } else if (isSurreal) {
-      const ocean = ctx.createRadialGradient(cx - er * 0.42, cy - er * 0.18, er * 0.1, cx, cy, er * 1.15);
+      const sx = cx + Math.cos(sunDirAngle) * er * 0.42;
+      const sy = cy + Math.sin(sunDirAngle) * er * 0.42;
+      const ocean = ctx.createRadialGradient(sx, sy, er * 0.1, cx, cy, er * 1.15);
       ocean.addColorStop(0, "#62c4ff");
       ocean.addColorStop(0.28, "#1e6ec2");
       ocean.addColorStop(0.72, "#0c3368");
       ocean.addColorStop(1, "#051228");
       ctx.fillStyle = ocean;
     } else {
-      const ocean = ctx.createRadialGradient(cx - er * 0.36, cy - er * 0.22, er * 0.12, cx, cy, er * 1.1);
+      const sx = cx + Math.cos(sunDirAngle) * er * 0.36;
+      const sy = cy + Math.sin(sunDirAngle) * er * 0.36;
+      const ocean = ctx.createRadialGradient(sx, sy, er * 0.12, cx, cy, er * 1.1);
       ocean.addColorStop(0, "#70b9f6");
       ocean.addColorStop(0.55, "#2f77c9");
       ocean.addColorStop(1, "#143769");
@@ -3623,6 +3664,8 @@
   let skipSunInViews = false;
   let skipEarthInViews = false;
   let skipSunlightInEarthView = false;
+  let skipEarthOrbitInViews = false;
+  let viewTransitionLabelAlpha = 1;
 
   function getSolarSunBaseRadius() {
     const availHalfH = Math.max(72, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy));
@@ -3645,29 +3688,45 @@
     const isSurreal = state.theme === "surreal";
     const nightAngle = sunDirAngle + Math.PI;
 
-    // Atmospheric glow
+    // Atmospheric glow (fades in smoothly from 0 on AMOLED to match View 2)
     if (!isSimple) {
-      const outerR = er * (isSurreal ? (2.35 + (1.46 - 2.35) * u) : (2.1 + (1.32 - 2.1) * u));
-      const atmo = ctx.createRadialGradient(ex, ey, er * 0.85, ex, ey, outerR);
-      atmo.addColorStop(0, isAmoled ? "rgba(122, 184, 255, 0.28)" : (isSurreal ? "rgba(96, 184, 255, 0.48)" : "rgba(94, 168, 239, 0.34)"));
-      atmo.addColorStop(0.45, isSurreal ? "rgba(56, 134, 232, 0.14)" : "rgba(94, 168, 239, 0.08)");
-      atmo.addColorStop(1, "rgba(0, 0, 0, 0)");
-      ctx.beginPath();
-      ctx.arc(ex, ey, outerR, 0, Math.PI * 2);
-      ctx.fillStyle = atmo;
-      ctx.fill();
+      const atmoFade = isAmoled ? Math.min(1, u / 0.55) : 1;
+      if (atmoFade > 0.01) {
+        const outerR = er * (isSurreal ? (2.35 + (1.46 - 2.35) * u) : (2.1 + (1.32 - 2.1) * u));
+        const atmo = ctx.createRadialGradient(ex, ey, er * 0.85, ex, ey, outerR);
+        atmo.addColorStop(0, isAmoled ? `rgba(122, 184, 255, ${(0.28 * atmoFade).toFixed(3)})` : (isSurreal ? "rgba(96, 184, 255, 0.48)" : "rgba(94, 168, 239, 0.34)"));
+        atmo.addColorStop(0.45, isSurreal ? "rgba(56, 134, 232, 0.14)" : `rgba(94, 168, 239, ${(0.08 * atmoFade).toFixed(3)})`);
+        atmo.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.beginPath();
+        ctx.arc(ex, ey, outerR, 0, Math.PI * 2);
+        ctx.fillStyle = atmo;
+        ctx.fill();
+      }
     }
 
-    // Axial tilt line (23.44 deg)
+    // Axial tilt line (23.44 deg) + Default View 2 north-pole marker crossfade
     const axLen = er * (1.62 + (1.24 - 1.62) * u);
     const axX = Math.sin(AXIAL_TILT_RAD);
     const axY = -Math.cos(AXIAL_TILT_RAD);
     ctx.beginPath();
     ctx.moveTo(ex - axX * axLen, ey - axY * axLen);
     ctx.lineTo(ex + axX * axLen, ey + axY * axLen);
-    ctx.strokeStyle = isSimple ? "rgba(24, 26, 32, 0.28)" : "rgba(210, 228, 255, 0.34)";
-    ctx.lineWidth = 1.15;
+    const axisAlpha = isSimple
+      ? (0.30 + (0.26 - 0.30) * u)
+      : (isAmoled ? (0.36 + (0.32 - 0.36) * u) : (isSurreal ? (0.30 + (0.32 - 0.30) * u) : (0.42 + (0.32 - 0.42) * u)));
+    ctx.strokeStyle = isSimple ? `rgba(24, 26, 32, ${axisAlpha.toFixed(3)})` : `rgba(210, 228, 255, ${axisAlpha.toFixed(3)})`;
+    ctx.lineWidth = isSimple ? (1.25 + (1.1 - 1.25) * u) : 1.1;
     ctx.stroke();
+
+    if (!isSimple && !isAmoled && !isSurreal && u < 0.45) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - u / 0.45);
+      ctx.beginPath();
+      ctx.arc(ex + axX * axLen, ey + axY * axLen, 1.8, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(210, 228, 255, 0.85)";
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.beginPath();
@@ -3678,7 +3737,7 @@
     if (isSimple) {
       ctx.fillStyle = "#2f6690";
     } else if (isAmoled) {
-      ctx.fillStyle = "#4480be";
+      ctx.fillStyle = "#3f7ab8";
     } else if (isSurreal) {
       const sx = ex + Math.cos(sunDirAngle) * er * 0.42;
       const sy = ey + Math.sin(sunDirAngle) * er * 0.42;
@@ -3690,7 +3749,7 @@
       ctx.fillStyle = ocean;
     } else {
       const sx = ex + Math.cos(sunDirAngle) * er * 0.36;
-      const sy = ey + Math.sin(sunDirAngle) * er * 0.24;
+      const sy = ey + Math.sin(sunDirAngle) * er * 0.36;
       const ocean = ctx.createRadialGradient(sx, sy, er * 0.12, ex, ey, er * 1.1);
       ocean.addColorStop(0, "#70b9f6");
       ocean.addColorStop(0.55, "#2f77c9");
@@ -3720,24 +3779,47 @@
       ctx.restore();
     }
 
-    // Drifting cloud wisps in Default & Surreal
+    // Default View 2 rotating meridian line fading out smoothly toward View 3
+    if (!isSimple && !isAmoled && !isSurreal && u < 0.55) {
+      const mFade = Math.max(0, 1 - u / 0.55);
+      const mx = Math.sin(spin) * er;
+      ctx.save();
+      ctx.globalAlpha = mFade;
+      ctx.beginPath();
+      ctx.moveTo(-er, 0);
+      ctx.lineTo(er, 0);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.abs(mx), er, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+      ctx.lineWidth = 0.75;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Drifting cloud wisps (always on in Surreal; crossfaded in Default to match View 2)
     if (!isSimple && !isAmoled) {
-      const cloudSpin = spin * 1.18;
-      ctx.fillStyle = isSurreal ? "rgba(255,255,255,0.34)" : "rgba(255,255,255,0.22)";
-      const clouds = [
-        { phi: 0.5, y: -0.34, rx: 0.38, ry: 0.08 },
-        { phi: 1.7, y:  0.04, rx: 0.46, ry: 0.09 },
-        { phi: 3.0, y:  0.32, rx: 0.34, ry: 0.075 },
-        { phi: 4.3, y: -0.14, rx: 0.42, ry: 0.08 },
-        { phi: 5.5, y:  0.18, rx: 0.3,  ry: 0.065 }
-      ];
-      for (const c of clouds) {
-        const ang = c.phi + cloudSpin;
-        const x = Math.sin(ang) * er * 0.92;
-        if (Math.cos(ang) > -0.18) {
-          ctx.beginPath();
-          ctx.ellipse(x, c.y * er, c.rx * er * Math.max(0.22, Math.abs(Math.cos(ang))), c.ry * er, -0.06, 0, Math.PI * 2);
-          ctx.fill();
+      const cloudFade = isSurreal ? 1 : Math.max(0, Math.min(1, (u - 0.18) / 0.62));
+      if (cloudFade > 0.01) {
+        const cloudSpin = spin * 1.18;
+        ctx.fillStyle = isSurreal ? "rgba(255,255,255,0.34)" : `rgba(255,255,255,${(0.22 * cloudFade).toFixed(3)})`;
+        const clouds = [
+          { phi: 0.5, y: -0.34, rx: 0.38, ry: 0.08 },
+          { phi: 1.7, y:  0.04, rx: 0.46, ry: 0.09 },
+          { phi: 3.0, y:  0.32, rx: 0.34, ry: 0.075 },
+          { phi: 4.3, y: -0.14, rx: 0.42, ry: 0.08 },
+          { phi: 5.5, y:  0.18, rx: 0.3,  ry: 0.065 }
+        ];
+        for (const c of clouds) {
+          const ang = c.phi + cloudSpin;
+          const x = Math.sin(ang) * er * 0.92;
+          if (Math.cos(ang) > -0.18) {
+            ctx.beginPath();
+            ctx.ellipse(x, c.y * er, c.rx * er * Math.max(0.22, Math.abs(Math.cos(ang))), c.ry * er, -0.06, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
     }
@@ -3768,13 +3850,19 @@
     }
     ctx.restore();
 
-    // Real city lights fading in on night hemisphere as zoom approaches View 3
-    if (!isSimple && !isAmoled && u > 0.25) {
+    // Real city lights: continuous interpolation in Surreal; smooth fade-in in Default
+    if (!isSimple && !isAmoled && (isSurreal || u > 0.25)) {
       ctx.save();
       ctx.translate(ex, ey);
       ctx.rotate(AXIAL_TILT_RAD * (0.55 + (0.52 - 0.55) * u));
-      const cityFade = Math.min(1, (u - 0.25) / 0.65);
-      drawEarthCityLights(0, 0, er, spin, true, isSurreal ? 1.3 : 1.0, (isSurreal ? 0.85 : 0.55) * cityFade);
+      if (isSurreal) {
+        const dotR = 0.72 + (1.3 - 0.72) * u;
+        const alpha = 0.52 + (0.85 - 0.52) * u;
+        drawEarthCityLights(0, 0, er, spin, true, dotR, alpha);
+      } else {
+        const cityFade = Math.min(1, (u - 0.25) / 0.65);
+        drawEarthCityLights(0, 0, er, spin, true, 1.0, 0.55 * cityFade);
+      }
       ctx.restore();
     }
 
@@ -3810,22 +3898,51 @@
       }
     }
 
-    // Sunlit atmospheric limb scatter
+    // Sunlit atmospheric limb scatter (continuous in Surreal; fades in cleanly on AMOLED/Default)
     if (!isSimple) {
-      ctx.beginPath();
-      ctx.arc(ex, ey, er - 1, sunDirAngle - 1.35, sunDirAngle + 1.35);
-      ctx.strokeStyle = isSurreal ? "rgba(155, 224, 255, 0.85)" : "rgba(140, 206, 255, 0.6)";
-      ctx.lineWidth = 2.2 + 0.2 * u;
-      ctx.stroke();
+      const limbFade = isSurreal ? 1 : Math.min(1, u / 0.55);
+      if (limbFade > 0.01) {
+        ctx.beginPath();
+        ctx.arc(ex, ey, er - (isSurreal ? (0.8 + 0.2 * u) : 1), sunDirAngle - 1.35, sunDirAngle + 1.35);
+        ctx.strokeStyle = isSurreal
+          ? `rgba(155, 224, 255, ${(0.75 + 0.10 * u).toFixed(3)})`
+          : `rgba(140, 206, 255, ${(0.60 * limbFade).toFixed(3)})`;
+        ctx.lineWidth = 2.2 + 0.2 * u;
+        ctx.stroke();
+      }
     }
     ctx.restore();
 
-    // Outer rim
-    ctx.beginPath();
-    ctx.arc(ex, ey, er, 0, Math.PI * 2);
-    ctx.strokeStyle = isSimple ? "#f7f6f2" : (isAmoled ? "rgba(255,255,255,0.22)" : "rgba(180,220,255,0.35)");
-    ctx.lineWidth = isSimple ? (2.0 + 0.5 * u) : 1.1;
-    ctx.stroke();
+    // Outer rim matched pixel-for-pixel per theme at both u=0 (View 2) and u=1 (View 3)
+    if (isSimple) {
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.strokeStyle = "#f7f6f2";
+      ctx.lineWidth = 2.0 + 0.5 * u;
+      ctx.stroke();
+    } else if (isAmoled) {
+      const rv = Math.round(255 * u);
+      const ra = 1.0 + (0.22 - 1.0) * u;
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${rv}, ${rv}, ${rv}, ${ra.toFixed(3)})`;
+      ctx.lineWidth = 2.0 + (1.1 - 2.0) * u;
+      ctx.stroke();
+    } else if (isSurreal) {
+      if (u > 0.01) {
+        ctx.beginPath();
+        ctx.arc(ex, ey, er, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(180, 220, 255, ${(0.35 * u).toFixed(3)})`;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.arc(ex, ey, er, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(180, 220, 255, ${(0.55 + (0.35 - 0.55) * u).toFixed(3)})`;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
   }
 
   function renderViewPair(fromView, toView, dir, p, nowSec) {
@@ -3932,15 +4049,103 @@
       (fromView === "solar" && toView === "orbit") ||
       (fromView === "orbit" && toView === "solar");
 
+    // Cross-gate labels cleanly during Solar <-> Orbit transitions so planet names
+    // fade out before month abbreviations and milestone anchors fade in (zero overlap).
+    const fromLabelAlpha = Math.max(0, 1 - clamped / 0.34);
+    const toLabelAlpha = Math.max(0, Math.min(1, (clamped - 0.52) / 0.42));
+
     skipSunInViews = persistSun;
+    skipEarthOrbitInViews = persistSun;
     try {
+      viewTransitionLabelAlpha = fromLabelAlpha;
       drawTransformedView(fromView, nowSec, fromAlpha, fromScale, 0);
+      viewTransitionLabelAlpha = toLabelAlpha;
       drawTransformedView(toView, nowSec, toAlpha, toScale, 0);
     } finally {
       skipSunInViews = false;
+      skipEarthOrbitInViews = false;
+      viewTransitionLabelAlpha = 1;
     }
 
     if (persistSun) {
+      // Persistent Earth orbital lane & swept year-progress arc smoothly zooming between View 1 and View 2
+      const uOrbit = fromView === "solar" ? clamped : (1 - clamped); // 0 = solar, 1 = orbit
+      const easeOrbit = uOrbit * uOrbit * (3 - 2 * uOrbit);
+      const availHalfH = Math.max(72, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy));
+      const maxR = Math.max(76, Math.min((width - (state.showLabels ? 110 : 60)) * 0.46, availHalfH * 0.92));
+      const earthPl = PLANETS[2];
+      const totalDays = daysInYear(state.year);
+      const yearStartMs = Date.UTC(state.year, 0, 1);
+      const isSimpleT = state.theme === "simple";
+      const isAmoledT = state.theme === "amoled";
+      const isSurrealT = state.theme === "surreal";
+
+      // Single cached point-pair table per layout/year/eccentricity avoids ~280 Meeus calls/frame
+      const trackSteps = 96;
+      const cacheKey = `${state.year}|${Math.round(maxR * 2)}|${Math.round(baseRadius * 2)}|${Math.round(cx)}|${Math.round(cy)}|${state.exaggerateEcc ? 1 : 0}`;
+      if (!renderViewPair._orbCache || renderViewPair._orbCache.key !== cacheKey) {
+        const pts = new Array(trackSteps + 1);
+        for (let i = 0; i <= trackSteps; i++) {
+          const d = (i / trackSteps) * totalDays;
+          const sState = getSolarStateAtMs(yearStartMs + d * 86400000);
+          const p1 = planetOrbitPoint(earthPl, sState.lambdaEarth, maxR);
+          const p2 = orbitPoint(sState);
+          pts[i] = [p1.x, p1.y, p2.x, p2.y];
+        }
+        renderViewPair._orbCache = { key: cacheKey, pts };
+      }
+      const orbPts = renderViewPair._orbCache.pts;
+
+      ctx.save();
+      ctx.beginPath();
+      for (let i = 0; i <= trackSteps; i++) {
+        const q = orbPts[i];
+        const px = q[0] + (q[2] - q[0]) * easeOrbit;
+        const py = q[1] + (q[3] - q[1]) * easeOrbit;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      const trackLwSolar = 1.6;
+      const trackLwOrbit = (isSimpleT || isAmoledT) ? 1.5 : 1.25;
+      ctx.strokeStyle = isSimpleT
+        ? `rgba(24, 26, 32, ${(0.18 + (0.14 - 0.18) * easeOrbit).toFixed(3)})`
+        : (isAmoledT
+          ? `rgba(180, 210, 255, ${(0.32 + (0.15 - 0.32) * easeOrbit).toFixed(3)})`
+          : `rgba(165, 200, 240, ${(0.36 + (0.16 - 0.36) * easeOrbit).toFixed(3)})`);
+      ctx.lineWidth = trackLwSolar + (trackLwOrbit - trackLwSolar) * easeOrbit;
+      ctx.stroke();
+
+      // Reuse cached track points up to the exact fractional current day
+      const curFrac = Math.max(0, Math.min(1, state.doyFloat / totalDays)) * trackSteps;
+      const curFull = Math.floor(curFrac);
+      const curT = curFrac - curFull;
+      ctx.beginPath();
+      for (let i = 0; i <= curFull; i++) {
+        const q = orbPts[i];
+        const px = q[0] + (q[2] - q[0]) * easeOrbit;
+        const py = q[1] + (q[3] - q[1]) * easeOrbit;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      if (curFull < trackSteps && curT > 0.001) {
+        const q0 = orbPts[curFull];
+        const q1 = orbPts[curFull + 1];
+        const p1x = q0[0] + (q1[0] - q0[0]) * curT;
+        const p1y = q0[1] + (q1[1] - q0[1]) * curT;
+        const p2x = q0[2] + (q1[2] - q0[2]) * curT;
+        const p2y = q0[3] + (q1[3] - q0[3]) * curT;
+        ctx.lineTo(p1x + (p2x - p1x) * easeOrbit, p1y + (p2y - p1y) * easeOrbit);
+      }
+      ctx.strokeStyle = isSimpleT
+        ? "#2f6690"
+        : (isAmoledT ? "#7ab8ff" : (isSurrealT ? "rgba(116, 192, 255, 0.78)" : "rgba(94, 168, 239, 0.74)"));
+      ctx.lineWidth = 2.2 + (((isSimpleT || isAmoledT) ? 2.6 : 2.2) - 2.2) * easeOrbit;
+      ctx.lineCap = "round";
+      ctx.stroke();
+      ctx.restore();
+
+      // Sun behavior kept completely untouched
       const solarSunBase = getSolarSunBaseRadius();
       const orbitSunBase = baseRadius;
       const fromR = fromView === "solar" ? solarSunBase : orbitSunBase;
@@ -4882,7 +5087,6 @@
     if (!state.showPlayback) state.playerOpen = false;
     savePrefs();
     updatePrefButtons();
-    resizeCanvas();
   });
 
   visMetricsToggle.addEventListener("change", () => {
@@ -5598,6 +5802,67 @@
   setInterval(updateBannerClock, 1000);
   prewarmHyperRealTextures();
   beginStartupOnOpen();
+  const calendarDrawerToggle = document.getElementById("calendarDrawerToggle");
+  function applyCalendarCollapsed() {
+    const collapsed = !!state.calendarCollapsed;
+    document.body.classList.toggle("calendar-collapsed", collapsed);
+    if (calendarDrawerToggle) {
+      calendarDrawerToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      calendarDrawerToggle.setAttribute("title", collapsed ? "Show calendar" : "Hide calendar");
+      calendarDrawerToggle.setAttribute("aria-label", collapsed ? "Show calendar panel" : "Hide calendar panel");
+    }
+    if (typeof resizeCanvas === "function") requestAnimationFrame(() => resizeCanvas());
+  }
+  if (calendarDrawerToggle) {
+    calendarDrawerToggle.addEventListener("click", () => {
+      state.calendarCollapsed = !state.calendarCollapsed;
+      savePrefs();
+      applyCalendarCollapsed();
+    });
+  }
+
+  // Right-edge swipe to open calendar (and swipe right on handle to close) on desktop & mobile landscape
+  let calEdgeTouch = null;
+  function isSideCalendarMode() {
+    return window.innerWidth >= 981 || (window.innerWidth <= 980 && window.innerWidth > window.innerHeight);
+  }
+  window.addEventListener("touchstart", (e) => {
+    if (!isSideCalendarMode() || document.body.classList.contains("is-startup")) return;
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const onHandle = calendarDrawerToggle && calendarDrawerToggle.contains(e.target);
+    const nearRightEdge = (window.innerWidth - t.clientX) <= 28;
+    if ((state.calendarCollapsed && (nearRightEdge || onHandle)) || (!state.calendarCollapsed && onHandle)) {
+      calEdgeTouch = { x: t.clientX, y: t.clientY, mode: state.calendarCollapsed ? "open" : "close" };
+    } else {
+      calEdgeTouch = null;
+    }
+  }, { passive: true });
+  window.addEventListener("touchmove", (e) => {
+    if (!calEdgeTouch || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - calEdgeTouch.x;
+    const dy = t.clientY - calEdgeTouch.y;
+    if (Math.abs(dy) > Math.abs(dx) * 0.9 && Math.abs(dy) > 16) {
+      calEdgeTouch = null;
+      return;
+    }
+    if (calEdgeTouch.mode === "open" && dx < -42) {
+      calEdgeTouch = null;
+      state.calendarCollapsed = false;
+      savePrefs();
+      applyCalendarCollapsed();
+    } else if (calEdgeTouch.mode === "close" && dx > 38) {
+      calEdgeTouch = null;
+      state.calendarCollapsed = true;
+      savePrefs();
+      applyCalendarCollapsed();
+    }
+  }, { passive: true });
+  window.addEventListener("touchend", () => { calEdgeTouch = null; }, { passive: true });
+  window.addEventListener("touchcancel", () => { calEdgeTouch = null; }, { passive: true });
+  applyCalendarCollapsed();
+
   resizeCanvas();
   window.addEventListener("resize", resizeCanvas);
   window.addEventListener("load", resizeCanvas);
