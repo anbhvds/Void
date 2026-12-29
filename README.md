@@ -42,7 +42,7 @@ The entire repository can be downloaded as a zip file and run locally on any bro
 
 ## Version History
 
-### `v2.0` (Current)
+### Void Calendar (`v2.0`) (Current)
 - **Full PWA Support:** Added `manifest.json`, custom logo icon set (`assets/icons/` including maskable and Apple touch icons), PWA meta tags, and a 3-tier Service Worker (`sw.js`) with network-first code updates, cache-first static assets, and lazy offline texture caching.
 - **Animated Drill-Down Settings Menu:** Redesigned the hamburger menu into clickable category rows with minimalist icons and subtitles that open dedicated detail views. Added spring-from-icon open animation with blur settle, staggered row entrance, animated viewport height, Android-style swipe-right-to-go-back gesture, and synced close/reset state across all controls and themes.
 - **Universal Backup System (CSV / ICS / JSON):** Added a **Backup** section with auto-detected import and export for **Void/Google Calendar CSV**, universal **`.ics` (iCalendar)** for Apple/Google/Outlook, and full **`.json`** backups (events + preferences), complete with smart deduplication and `navigator.storage.persist()`.
@@ -50,7 +50,7 @@ The entire repository can be downloaded as a zip file and run locally on any bro
 - **Unified Direct View 1 ↔ View 3 Transitions:** Extended the persistent Earth zoom and un-boxed traveling sunlight transition to direct **Solar System ↔ Earth View** switches.
 - **Polish & Reliability:** Upgraded `showOverlayFade()` to double-`requestAnimationFrame` for consistently smooth onboarding/greeting fades across browsers, merged duplicate `.onboarding-card` CSS, and added null-safe guards on menu reflows.
 
-###  Void Calendar (`v1.2.2`)
+### Void Calendar (`v1.2.2`)
 
 - **Cache-Busting & Version Check:** Added `version.json` auto-checking (`no-store`) paired with `APP_VERSION = "1.2"` and versioned `?v=1.2` links on `css/styles.css` and `js/app.js` so future updates refresh reliably across browsers without busting cached audio or fonts.
 - **Unified Google Sans Typography:** Replaced `Inter` with self-hosted variable **Google Sans** (`assets/fonts/GoogleSans-Variable.ttf` and `GoogleSans-Italic-Variable.ttf`) across all UI elements, preloaded the primary font in `index.html`, updated all 10 canvas label renderers with a `document.fonts.ready` redraw hook, and refined the **Void v1.2** startup title using Google Sans's negative grade axis (`font-variation-settings: "GRAD" -50;`) with slightly wider tracking for a thinner, sleeker look.
