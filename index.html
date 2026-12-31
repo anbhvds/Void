@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png" />
   <link rel="preload" href="assets/fonts/GoogleSans-Variable.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=2.1">
+  <link rel="stylesheet" href="css/styles.css?v=2.2">
 </head>
 <body class="is-startup">
   <div class="app-shell">
@@ -196,6 +196,10 @@
                   <div class="menu-row">
                     <span>Opening Intro</span>
                     <button class="menu-row-btn" id="replayIntroBtn" type="button">Replay</button>
+                  </div>
+                  <div class="menu-row">
+                    <span>New Year</span>
+                    <button class="menu-row-btn" id="previewNewYearBtn" type="button">Preview</button>
                   </div>
                 </div>
 
@@ -402,12 +406,13 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <div class="startup-prompt is-hidden" id="startupPrompt" role="button" tabindex="0" aria-label="Tap to start">
-    <div class="startup-title" aria-hidden="true">Void<span class="startup-version">v2.1</span></div>
+    <div class="startup-title" aria-hidden="true">Void<span class="startup-version">v2.2</span></div>
     <button class="startup-prompt-pill" type="button">Tap to begin</button>
   </div>
   <button class="startup-skip is-hidden" id="startupSkip" type="button">Skip &rsaquo;</button>
   <audio id="startupAudio" preload="auto" playsinline src="assets/audio/startup.mp3"></audio>
   <audio id="jingleAudio" preload="auto" playsinline src="assets/audio/jingle.mp3"></audio>
+  <audio id="newYearAudio" preload="auto" playsinline src="assets/audio/newyear.mp3"></audio>
   <div class="onboarding-overlay is-hidden" id="namePromptOverlay" role="dialog" aria-modal="true" aria-labelledby="namePromptTitle">
     <form class="onboarding-card" id="namePromptForm">
       <div class="onboarding-eyebrow" id="namePromptEyebrow">Welcome</div>
@@ -427,6 +432,17 @@
     </div>
   </div>
 
-  <script src="js/app.js?v=2.1" defer></script>
+  <canvas class="newyear-confetti is-hidden" id="newYearConfettiCanvas" aria-hidden="true"></canvas>
+  <div class="newyear-overlay is-hidden" id="newYearOverlay" aria-hidden="true">
+    <div class="newyear-stage" id="newYearStage"></div>
+    <div class="newyear-credits" id="newYearCredits">
+      <div>Song: SAY3AM, CXSMPX - liar</div>
+      <div>Music provided by NoCopyrightSounds</div>
+      <div>Free Download/Stream: <a href="https://ncs.io/liar" target="_blank" rel="noopener noreferrer">https://ncs.io/liar</a></div>
+    </div>
+    <button class="newyear-skip is-hidden" id="newYearSkipBtn" type="button">Skip</button>
+  </div>
+
+  <script src="js/app.js?v=2.2" defer></script>
 </body>
 </html>

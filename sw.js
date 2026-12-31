@@ -1,5 +1,5 @@
 /* Void Calendar Service Worker */
-const APP_VERSION = "2.1";
+const APP_VERSION = "2.2";
 const CORE_CACHE = `void-calendar-core-v${APP_VERSION}`;
 const STATIC_CACHE = "void-calendar-assets-v1";
 const TEXTURE_CACHE = "void-calendar-textures-v1";
@@ -20,6 +20,7 @@ const STATIC_ASSETS = [
   "./assets/icons/icon-maskable-512.png",
   "./assets/audio/startup.mp3",
   "./assets/audio/jingle.mp3",
+  "./assets/audio/newyear.mp3",
   "./assets/fonts/GoogleSans-Variable.ttf",
   "./assets/fonts/GoogleSans-Italic-Variable.ttf"
 ];

@@ -4,7 +4,7 @@
   /* ----------------------------------------------------------
      Constants & Helpers
   ---------------------------------------------------------- */
-  const APP_VERSION = "2.1";
+  const APP_VERSION = "2.2";
   // Auto-reload once if a newer version.json is deployed (fixes static-host caching on GitHub Pages)
   if (window.location.protocol === "http:" || window.location.protocol === "https:") {
     fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })
@@ -401,6 +401,7 @@
     weekStart: 0, // 0 = Sun, 1 = Mon
     hour12: false, // false = 24-hour, true = 12-hour
     calendarCollapsed: false,
+    lastNewYearYear: 0,
     userName: "",
     hasCompletedIntro: false,
     renderQuality: "native", // "native" | "high" | "ultra"
@@ -433,6 +434,7 @@
         if (p.weekStart === 0 || p.weekStart === 1) state.weekStart = p.weekStart;
         if (typeof p.hour12 === "boolean") state.hour12 = p.hour12;
         if (typeof p.calendarCollapsed === "boolean") state.calendarCollapsed = p.calendarCollapsed;
+        if (typeof p.lastNewYearYear === "number") state.lastNewYearYear = p.lastNewYearYear;
         if (typeof p.userName === "string") state.userName = p.userName.trim().slice(0, 32);
         if (typeof p.hasCompletedIntro === "boolean") state.hasCompletedIntro = p.hasCompletedIntro;
         if (p.renderQuality === "native" || p.renderQuality === "high" || p.renderQuality === "ultra") state.renderQuality = p.renderQuality;
@@ -463,6 +465,7 @@
         weekStart: state.weekStart,
         hour12: !!state.hour12,
         calendarCollapsed: !!state.calendarCollapsed,
+        lastNewYearYear: state.lastNewYearYear || 0,
         userName: state.userName || "",
         hasCompletedIntro: !!state.hasCompletedIntro,
         renderQuality: state.renderQuality || "native",
@@ -524,6 +527,12 @@
   const userNameSummary = document.getElementById("userNameSummary");
   const editNameBtn = document.getElementById("editNameBtn");
   const replayIntroBtn = document.getElementById("replayIntroBtn");
+  const previewNewYearBtn = document.getElementById("previewNewYearBtn");
+  const newYearOverlay = document.getElementById("newYearOverlay");
+  const newYearStage = document.getElementById("newYearStage");
+  const newYearSkipBtn = document.getElementById("newYearSkipBtn");
+  const newYearCredits = document.getElementById("newYearCredits");
+  const newYearConfettiCanvas = document.getElementById("newYearConfettiCanvas");
   const tzCodeText = document.getElementById("tzCodeText");
   const locCoordsLabel = document.getElementById("locCoordsLabel");
   const useLocationBtn = document.getElementById("useLocationBtn");
@@ -2973,7 +2982,7 @@
     const availHalfH = Math.max(72, Math.min(cy - safeTopPx, (height - safeBottomPx) - cy));
     const maxR = Math.max(76, Math.min((width - (state.showLabels ? 110 : 60)) * 0.46, availHalfH * 0.92));
     const currentMs = Date.UTC(state.year, 0, 1) + state.doyFloat * 86400000;
-    const daysSinceJ2000 = (currentMs - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000;
+    const daysSinceJ2000 = (currentMs - Date.UTC(2000, 0, 1, 12, 0, 0)) / 86400000 + newYearState.solarBoostDays;
 
     // Subtle asteroid belt between Mars and Jupiter (Phase 3 during startup)
     if (!isSimple && restIntro > 0.01) {
@@ -3032,6 +3041,7 @@
     }
 
     // Phase 2: Planets materialize outward from Mercury -> Neptune
+    updateNewYearPhysics(performance.now());
     const earthPos = getSolarStateAtMs(currentMs);
     const labelBoxes = [];
 
@@ -3302,6 +3312,127 @@
     ctx.restore();
   }
 
+  const newYearState = {
+    active: false,
+    timers: [],
+    rafId: 0,
+    solarBoostDays: 0,
+    spinBoostAngle: 0,
+    spinVel: 0,
+    spinTargetVel: 0,
+    lastFrameMs: 0,
+    isJan1: (new Date().getMonth() === 0 && new Date().getDate() === 1),
+    forceFireworks: (new Date().getMonth() === 0 && new Date().getDate() === 1),
+    isPreviewGlow: false,
+    fireworks: [],
+    nextBurstMs: 0,
+    lastKnownYear: new Date().getFullYear()
+  };
+
+  function isNewYearDayNow() {
+    const n = new Date();
+    return n.getMonth() === 0 && n.getDate() === 1;
+  }
+
+  function updateNewYearPhysics(nowMs) {
+    if (!newYearState.lastFrameMs) {
+      newYearState.lastFrameMs = nowMs;
+      return;
+    }
+    const dt = Math.min(0.08, Math.max(0, (nowMs - newYearState.lastFrameMs) / 1000));
+    newYearState.lastFrameMs = nowMs;
+    if (newYearState.active) {
+      newYearState.solarBoostDays += dt * 42;
+    }
+    // Smooth acceleration & deceleration for Earth spin during View 3 celebration
+    const ease = Math.min(1, dt * 2.2);
+    newYearState.spinVel += (newYearState.spinTargetVel - newYearState.spinVel) * ease;
+    if (Math.abs(newYearState.spinVel) > 0.002) {
+      newYearState.spinBoostAngle = (newYearState.spinBoostAngle + newYearState.spinVel * dt) % (Math.PI * 2);
+    }
+  }
+
+  function drawEarthFireworks(cx0, cy0, er, nowMs) {
+    if (!newYearState.isJan1 && !newYearState.forceFireworks) {
+      if (newYearState.fireworks.length) newYearState.fireworks.length = 0;
+      return;
+    }
+    const isSimple = state.theme === "simple";
+    const pool = newYearState.fireworks;
+    const palettes = isSimple
+      ? ["#d97724", "#2f6690", "#3a8f72", "#c85555"]
+      : ["#ffd278", "#7ab8ff", "#ff8fa3", "#7ef2c8", "#fff3c4"];
+
+    if (newYearState.nextBurstMs > nowMs + 600) newYearState.nextBurstMs = nowMs;
+    if (nowMs >= newYearState.nextBurstMs && pool.length < 16) {
+      // Spawn across the ENTIRE Earth disc (random latitudes/longitudes) AND all around the limb
+      const onSurface = Math.random() < 0.62;
+      const ang = Math.random() * Math.PI * 2;
+      const dist = onSurface
+        ? er * (Math.sqrt(Math.random()) * 0.92)
+        : er * (0.98 + Math.random() * 0.46);
+      const bx = cx0 + Math.cos(ang) * dist;
+      const by = cy0 + Math.sin(ang) * dist;
+      const col = palettes[Math.floor(Math.random() * palettes.length)];
+      const count = 18 + Math.floor(Math.random() * 9);
+      const parts = [];
+      for (let i = 0; i < count; i++) {
+        const pa = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.24;
+        const spd = (0.24 + Math.random() * 0.50) * er;
+        parts.push({ vx: Math.cos(pa) * spd, vy: Math.sin(pa) * spd, sz: 0.95 + Math.random() * 1.35 });
+      }
+      pool.push({ x: bx, y: by, born: nowMs, life: 1050 + Math.random() * 650, col, parts });
+      newYearState.nextBurstMs = nowMs + 130 + Math.random() * 190;
+    }
+
+    if (!pool.length) return;
+    ctx.save();
+    for (let i = pool.length - 1; i >= 0; i--) {
+      const b = pool[i];
+      const t = (nowMs - b.born) / b.life;
+      if (t >= 1) {
+        pool.splice(i, 1);
+        continue;
+      }
+      const easeOut = 1 - Math.pow(1 - t, 3);
+      const alpha = (1 - t) * (1 - t * 0.25) * (isSimple ? 0.78 : 0.96);
+
+      // Soft initial flash core
+      if (t < 0.22) {
+        ctx.globalAlpha = Math.max(0, (1 - t / 0.22) * (isSimple ? 0.55 : 0.85));
+        ctx.fillStyle = isSimple ? b.col : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, er * (0.04 + t * 0.14), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.strokeStyle = b.col;
+      ctx.fillStyle = b.col;
+      ctx.lineCap = "round";
+      for (let j = 0; j < b.parts.length; j++) {
+        const pt = b.parts[j];
+        const px = b.x + pt.vx * easeOut * 0.48;
+        const py = b.y + pt.vy * easeOut * 0.48 + t * t * er * 0.09;
+        const prevT = Math.max(0, t - 0.09);
+        const prevEase = 1 - Math.pow(1 - prevT, 3);
+        const tx = b.x + pt.vx * prevEase * 0.48;
+        const ty = b.y + pt.vy * prevEase * 0.48 + prevT * prevT * er * 0.09;
+        ctx.globalAlpha = Math.max(0, alpha * 0.65);
+        ctx.lineWidth = Math.max(0.6, pt.sz * 0.75 * (1 - t * 0.5));
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(px, py);
+        ctx.stroke();
+
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.beginPath();
+        ctx.arc(px, py, pt.sz * (1 - t * 0.52), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
   function drawEarthDetailView(nowSec) {
     const isSimple = state.theme === "simple";
     const isAmoled = state.theme === "amoled";
@@ -3317,6 +3448,7 @@
     const er = Math.max(42, Math.min(width, bandH) * 0.26);
     const moonOrbitR = Math.min(Math.min(width, bandH) * 0.42, er * 1.68);
     const moon = getMoonInfo(simMs);
+    updateNewYearPhysics(performance.now());
     const sunDirAngle = -Math.PI; // Sunlight enters cleanly from the LEFT (-X) so terminator is crisp and dramatic
 
     // Seamless sunlight radiating directly from the left edge of the screen (x = 0)
@@ -3340,7 +3472,7 @@
     if (!skipEarthInViews) {
     if (state.theme === "hyperreal") {
       const earthSettle = getSettleAmount("earth", nowSec);
-      const spin = ((simMs / 86400000) % 1) * Math.PI * 2 + (state.playing ? 0 : nowSec * 0.015) - earthSettle * Math.PI * 0.85;
+      const spin = ((simMs / 86400000) % 1) * Math.PI * 2 + (state.playing ? 0 : nowSec * 0.015) - earthSettle * Math.PI * 0.85 + newYearState.spinBoostAngle;
       drawHyperRealEarth(cx, cy, er, sunDirAngle, spin, nowSec, { haloScale: 1.42, axisScale: 1.24, tiltFactor: 0.52, cityFade: 1 });
       if (state.userLocation) {
         const degToRad = Math.PI / 180;
@@ -3393,7 +3525,7 @@
 
     // Large Earth Sphere
     const earthSettle = getSettleAmount("earth", nowSec);
-    const spin = ((simMs / 86400000) % 1) * Math.PI * 2 + (state.playing ? 0 : nowSec * 0.015) - earthSettle * Math.PI * 0.85;
+    const spin = ((simMs / 86400000) % 1) * Math.PI * 2 + (state.playing ? 0 : nowSec * 0.015) - earthSettle * Math.PI * 0.85 + newYearState.spinBoostAngle;
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, er, 0, Math.PI * 2);
@@ -3541,6 +3673,9 @@
     ctx.stroke();
     }
     }
+
+    // Jan 1 / New Year fireworks bursting across the entire Earth disc & limb
+    drawEarthFireworks(cx, cy, er, performance.now());
 
     // Orbiting Moon at true synodic phase angle
     // phase 0 (New) is toward the Sun (left, angle PI); phase 0.5 (Full) is opposite (right, angle 0)
@@ -5327,6 +5462,7 @@
   const startupSkip = document.getElementById("startupSkip");
   const startupAudio = document.getElementById("startupAudio");
   const jingleAudio = document.getElementById("jingleAudio");
+  const newYearAudio = document.getElementById("newYearAudio");
   const namePromptOverlay = document.getElementById("namePromptOverlay");
   const namePromptForm = document.getElementById("namePromptForm");
   const namePromptEyebrow = document.getElementById("namePromptEyebrow");
@@ -5420,6 +5556,14 @@
       updateBannerGreeting();
       document.body.classList.remove("is-startup");
       switchView("earth", true);
+      if (isNewYearDayNow()) {
+        const curY = new Date().getFullYear();
+        if ((state.lastNewYearYear || 0) < curY) {
+          startupState.timers.push(setTimeout(() => {
+            startNewYearCelebration(curY - 1, curY, { preview: false });
+          }, 1400));
+        }
+      }
     }, 1100));
   }
 
@@ -5758,6 +5902,565 @@
       beginFullIntro(true);
     });
   }
+
+  let nyConfetti = [];
+  let nyConfettiRaf = 0;
+  let nyConfettiLastMs = 0;
+
+  function positionNewYearStageToDiagram() {
+    if (!newYearStage || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      newYearStage.style.left = `${(rect.left + cx).toFixed(1)}px`;
+      newYearStage.style.top = `${(rect.top + cy).toFixed(1)}px`;
+    }
+  }
+
+  function resizeConfettiCanvas() {
+    if (!newYearConfettiCanvas) return;
+    const dprC = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    newYearConfettiCanvas.width = Math.max(1, Math.round(w * dprC));
+    newYearConfettiCanvas.height = Math.max(1, Math.round(h * dprC));
+    const cctx = newYearConfettiCanvas.getContext("2d");
+    if (cctx) cctx.setTransform(dprC, 0, 0, dprC, 0, 0);
+  }
+
+  function getConfettiPalette() {
+    return state.theme === "simple"
+      ? ["#d97724", "#2f6690", "#3a8f72", "#c85555", "#7a63a8", "#e0a82e"]
+      : ["#ffd278", "#7ab8ff", "#ff8fa3", "#7ef2c8", "#c8a2ff", "#ffffff"];
+  }
+
+  function spawnPartyPopper(side) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const ox = side === "left" ? 18 : w - 18;
+    const oy = h - 18;
+    const cols = getConfettiPalette();
+    for (let i = 0; i < 42; i++) {
+      const spread = (Math.random() - 0.5) * 0.72;
+      const baseAng = side === "left" ? -Math.PI * 0.34 : -Math.PI * 0.66;
+      const ang = baseAng + spread;
+      const spd = 340 + Math.random() * 480;
+      nyConfetti.push({
+        x: ox, y: oy,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        w: 5 + Math.random() * 6, h: 3 + Math.random() * 4,
+        rot: Math.random() * Math.PI * 2, rotSpd: (Math.random() - 0.5) * 10,
+        tilt: Math.random() * Math.PI * 2, tiltSpd: 3 + Math.random() * 5,
+        col: cols[Math.floor(Math.random() * cols.length)],
+        life: 0, maxLife: 4.5 + Math.random() * 2.5, drag: 0.982
+      });
+    }
+  }
+
+  function spawnAmbientConfetti(count) {
+    const w = window.innerWidth;
+    const cols = getConfettiPalette();
+    for (let i = 0; i < count; i++) {
+      nyConfetti.push({
+        x: Math.random() * w, y: -14 - Math.random() * 80,
+        vx: (Math.random() - 0.5) * 48, vy: 55 + Math.random() * 85,
+        w: 5 + Math.random() * 5, h: 3 + Math.random() * 3.5,
+        rot: Math.random() * Math.PI * 2, rotSpd: (Math.random() - 0.5) * 5,
+        tilt: Math.random() * Math.PI * 2, tiltSpd: 2 + Math.random() * 4,
+        col: cols[Math.floor(Math.random() * cols.length)],
+        life: 0, maxLife: 7.5 + Math.random() * 4.5, drag: 0.996
+      });
+    }
+  }
+
+  function stepNewYearConfetti(nowMs) {
+    if (!newYearConfettiCanvas) return;
+    if (!nyConfettiLastMs) nyConfettiLastMs = nowMs;
+    const dt = Math.min(0.05, Math.max(0.001, (nowMs - nyConfettiLastMs) / 1000));
+    nyConfettiLastMs = nowMs;
+    positionNewYearStageToDiagram();
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (newYearState.active && nyConfetti.length < 130 && Math.random() < 0.45) {
+      spawnAmbientConfetti(2);
+    }
+
+    const cctx = newYearConfettiCanvas.getContext("2d");
+    if (!cctx) return;
+    cctx.clearRect(0, 0, w, h);
+
+    for (let i = nyConfetti.length - 1; i >= 0; i--) {
+      const p = nyConfetti[i];
+      p.life += dt;
+      if (p.life >= p.maxLife || p.y > h + 40) {
+        nyConfetti.splice(i, 1);
+        continue;
+      }
+      p.vx *= Math.pow(p.drag, dt * 60);
+      p.vy = p.vy * Math.pow(p.drag, dt * 60) + 260 * dt;
+      p.x += p.vx * dt + Math.sin(p.life * 2.6 + p.rot) * 18 * dt;
+      p.y += p.vy * dt;
+      p.rot += p.rotSpd * dt;
+      p.tilt += p.tiltSpd * dt;
+
+      const fade = Math.min(1, p.life * 3) * Math.min(1, (p.maxLife - p.life) * 0.9);
+      cctx.save();
+      cctx.globalAlpha = Math.max(0, fade * 0.92);
+      cctx.translate(p.x, p.y);
+      cctx.rotate(p.rot);
+      cctx.scale(1, Math.cos(p.tilt));
+      cctx.fillStyle = p.col;
+      cctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
+      cctx.restore();
+    }
+
+    if (newYearState.active || nyConfetti.length > 0) {
+      nyConfettiRaf = requestAnimationFrame(stepNewYearConfetti);
+    } else {
+      nyConfettiRaf = 0;
+      newYearConfettiCanvas.classList.add("is-hidden");
+    }
+  }
+
+  function clearNewYearTimers() {
+    while (newYearState.timers.length) clearTimeout(newYearState.timers.pop());
+    if (newYearState.rafId) {
+      cancelAnimationFrame(newYearState.rafId);
+      newYearState.rafId = 0;
+    }
+  }
+
+  function showNewYearNode(el) {
+    if (!newYearStage) return;
+    positionNewYearStageToDiagram();
+    newYearStage.innerHTML = "";
+    newYearStage.appendChild(el);
+    newYearStage.classList.add("has-aura");
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => el.classList.add("is-visible"));
+    });
+  }
+
+  function hideCurrentNewYearNode() {
+    if (!newYearStage) return;
+    newYearStage.classList.remove("has-aura");
+    const child = newYearStage.firstElementChild;
+    if (!child) return;
+    child.classList.remove("is-visible");
+    child.classList.add("is-exiting");
+  }
+
+  function finishNewYearCelebration(opts = {}) {
+    clearNewYearTimers();
+    hideCurrentNewYearNode();
+    newYearState.active = false;
+    newYearState.spinTargetVel = 0;
+    newYearState.solarBoostDays = 0;
+    if (!opts.keepFireworks && !isNewYearDayNow()) {
+      newYearState.forceFireworks = false;
+    }
+    if (newYearSkipBtn) newYearSkipBtn.classList.add("is-hidden");
+    if (newYearCredits) newYearCredits.classList.remove("is-visible");
+
+    if (newYearConfettiCanvas) {
+      newYearConfettiCanvas.classList.remove("is-visible");
+      setTimeout(() => {
+        if (!newYearState.active && newYearConfettiCanvas) {
+          newYearConfettiCanvas.classList.add("is-hidden");
+        }
+      }, 1550);
+    }
+
+    // Smooth homogenous transition into normal View 3 (NO abrupt view re-switch when already in View 3!)
+    document.body.classList.remove("is-startup");
+    if (state.view !== "earth") {
+      switchView("earth", true);
+    }
+    requestAnimationFrame(() => {
+      resizeCanvas();
+      positionNewYearStageToDiagram();
+    });
+    setTimeout(() => {
+      if (!newYearState.active) {
+        if (newYearStage) newYearStage.innerHTML = "";
+        if (newYearOverlay) newYearOverlay.classList.add("is-hidden");
+      }
+    }, 1350);
+  }
+
+  function startNewYearCelebration(prevYear, nextYear, opts = {}) {
+    if (!newYearOverlay || !newYearStage) return;
+    if (newYearState.active) return;
+    clearNewYearTimers();
+
+    if (!opts.preview) {
+      state.lastNewYearYear = nextYear;
+      savePrefs();
+    }
+
+    // Sync New Year soundtrack:
+    // - Live 23:59:26 -> 00:00:00 pre-roll already running: lock to 100% right on the drop.
+    // - Preview or post-midnight login: start right at the 0:34 drop at 100% volume.
+    if (typeof syncNewYearAudioOnStart === "function") {
+      syncNewYearAudioOnStart(opts);
+    }
+
+    newYearState.active = true;
+    newYearState.solarBoostDays = 0;
+    newYearState.spinBoostAngle = 0;
+    newYearState.spinVel = 0;
+    newYearState.spinTargetVel = 0;
+    newYearState.lastFrameMs = performance.now();
+    newYearState.forceFireworks = true;
+    newYearState.fireworks = [];
+    newYearState.nextBurstMs = performance.now() + 200;
+
+    nyConfetti = [];
+    nyConfettiLastMs = 0;
+    if (newYearConfettiCanvas) {
+      resizeConfettiCanvas();
+      newYearConfettiCanvas.classList.remove("is-hidden");
+      requestAnimationFrame(() => newYearConfettiCanvas.classList.add("is-visible"));
+      spawnAmbientConfetti(28);
+      if (nyConfettiRaf) cancelAnimationFrame(nyConfettiRaf);
+      nyConfettiRaf = requestAnimationFrame(stepNewYearConfetti);
+    }
+
+    document.body.classList.add("is-startup");
+    if (startupSkip) startupSkip.classList.add("is-hidden");
+    newYearOverlay.classList.remove("is-hidden");
+    if (newYearSkipBtn) newYearSkipBtn.classList.remove("is-hidden");
+    switchView("solar", true);
+    requestAnimationFrame(() => positionNewYearStageToDiagram());
+
+    const schedule = (ms, fn) => {
+      newYearState.timers.push(setTimeout(() => { if (newYearState.active) fn(); }, ms));
+    };
+
+    const pStr = String(prevYear);
+    const nStr = String(nextYear);
+    const maxLen = Math.max(pStr.length, nStr.length);
+    const pPad = pStr.padStart(maxLen, " ");
+    const nPad = nStr.padStart(maxLen, " ");
+
+    const yearEl = document.createElement("div");
+    yearEl.className = "newyear-text newyear-year";
+    const changingSlots = [];
+    for (let i = 0; i < maxLen; i++) {
+      const slot = document.createElement("span");
+      slot.className = "ny-digit-slot";
+      const oldD = document.createElement("span");
+      oldD.className = "ny-digit ny-digit--old";
+      oldD.textContent = pPad[i];
+      slot.appendChild(oldD);
+      if (pPad[i] !== nPad[i]) {
+        const newD = document.createElement("span");
+        newD.className = "ny-digit ny-digit--new";
+        newD.textContent = nPad[i];
+        slot.appendChild(newD);
+        changingSlots.push({ oldD, newD });
+      }
+      yearEl.appendChild(slot);
+    }
+
+    if (newYearCredits) newYearCredits.classList.remove("is-visible");
+    schedule(900, () => {
+      showNewYearNode(yearEl);
+      if (newYearCredits) newYearCredits.classList.add("is-visible");
+    });
+    schedule(3200, () => {
+      spawnPartyPopper("left");
+      spawnPartyPopper("right");
+      changingSlots.forEach((pair, idx) => {
+        setTimeout(() => {
+          pair.oldD.classList.add("is-leaving");
+          pair.newD.classList.add("is-entering");
+        }, idx * 140);
+      });
+    });
+
+    schedule(6000, () => hideCurrentNewYearNode());
+    schedule(7300, () => {
+      const congrats = document.createElement("div");
+      congrats.className = "newyear-text newyear-phrase";
+      congrats.textContent = state.userName ? `Congratulations, ${state.userName}` : "Congratulations";
+      showNewYearNode(congrats);
+      spawnPartyPopper("left");
+      spawnPartyPopper("right");
+    });
+
+    schedule(10100, () => hideCurrentNewYearNode());
+    schedule(10950, () => switchView("orbit", true));
+    schedule(11750, () => {
+      const lap = document.createElement("div");
+      lap.className = "newyear-text newyear-phrase";
+      lap.textContent = "One more lap around the sun";
+      showNewYearNode(lap);
+    });
+
+    const revTarget = daysInYear(prevYear);
+    schedule(14800, () => hideCurrentNewYearNode());
+    schedule(15600, () => {
+      switchView("earth", true);
+      newYearState.spinTargetVel = 2.8;
+    });
+    schedule(16400, () => {
+      const wrap = document.createElement("div");
+      wrap.className = "newyear-text newyear-counter-wrap";
+      const numEl = document.createElement("div");
+      numEl.className = "newyear-counter-num";
+      numEl.textContent = "0";
+      const lblEl = document.createElement("div");
+      lblEl.className = "newyear-counter-label";
+      lblEl.textContent = "Revolutions";
+      wrap.appendChild(numEl);
+      wrap.appendChild(lblEl);
+      showNewYearNode(wrap);
+
+      const startMs = performance.now();
+      const durMs = 3800;
+      const tick = (now) => {
+        if (!newYearState.active) return;
+        const p = Math.min(1, (now - startMs) / durMs);
+        const eased = 1 - Math.pow(1 - p, 3);
+        numEl.textContent = String(Math.round(eased * revTarget));
+        if (p > 0.45) {
+          const decel = (p - 0.45) / 0.55;
+          newYearState.spinTargetVel = 2.8 * (1 - decel * decel * (3 - 2 * decel));
+        }
+        if (p < 1) {
+          newYearState.rafId = requestAnimationFrame(tick);
+        } else {
+          newYearState.spinTargetVel = 0;
+          spawnPartyPopper("left");
+          spawnPartyPopper("right");
+        }
+      };
+      newYearState.rafId = requestAnimationFrame(tick);
+    });
+
+    schedule(21200, () => hideCurrentNewYearNode());
+    schedule(22500, () => {
+      const more = document.createElement("div");
+      more.className = "newyear-text newyear-phrase";
+      more.textContent = "Here's to many more";
+      showNewYearNode(more);
+    });
+
+    schedule(25800, () => finishNewYearCelebration({ keepFireworks: !!opts.preview }));
+    // Keep fireworks persistently active on the Earth model for the whole session after Preview,
+    // and strictly for the entire 24h of Jan 1 (stopping automatically at Jan 2 00:00:00).
+    newYearState.isPreviewGlow = !!opts.preview;
+  }
+
+  window.addEventListener("resize", () => {
+    if (newYearState.active) {
+      resizeConfettiCanvas();
+      positionNewYearStageToDiagram();
+    }
+  });
+
+  // === New Year Soundtrack Controller ===
+  // Starts at Dec 31 23:59:26 (34s before midnight), fades 30% -> 100% into 00:00:00,
+  // hits full volume right as the New Year animation begins, then fades out naturally at the end.
+  const NY_PRE_ROLL_MS = 34000;
+  const NY_START_VOL = 0.30;
+  const NY_DROP_VOL = 1.00;
+  const NY_FADE_OUT_SEC = 12;
+  const nyAudioState = {
+    unlocked: false,
+    preRollActive: false,
+    preRollTargetYear: 0,
+    manualFade: false,
+    rampRaf: 0,
+    preRollStartPerf: 0,
+    preRollStartOffsetSec: 0
+  };
+
+  function unlockNewYearAudio() {
+    if (!newYearAudio || nyAudioState.unlocked || nyAudioState.preRollActive || !newYearAudio.paused) return;
+    nyAudioState.unlocked = true;
+    try {
+      newYearAudio.muted = true;
+      const p = newYearAudio.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          if (!nyAudioState.preRollActive && !newYearState.active) {
+            newYearAudio.pause();
+            newYearAudio.currentTime = 0;
+          }
+          newYearAudio.muted = false;
+        }).catch(() => {
+          nyAudioState.unlocked = false;
+          newYearAudio.muted = false;
+        });
+      } else {
+        newYearAudio.muted = false;
+      }
+    } catch (_) {
+      nyAudioState.unlocked = false;
+    }
+  }
+  window.addEventListener("pointerdown", unlockNewYearAudio, { passive: true, once: true });
+  window.addEventListener("keydown", unlockNewYearAudio, { passive: true, once: true });
+  window.addEventListener("touchstart", unlockNewYearAudio, { passive: true, once: true });
+
+  function stopNyRamp() {
+    if (nyAudioState.rampRaf) {
+      cancelAnimationFrame(nyAudioState.rampRaf);
+      nyAudioState.rampRaf = 0;
+    }
+  }
+
+  function stepNyPreRollRamp() {
+    if (!nyAudioState.preRollActive || !newYearAudio || nyAudioState.manualFade) return;
+    const elapsedSec = (performance.now() - nyAudioState.preRollStartPerf) / 1000 + nyAudioState.preRollStartOffsetSec;
+    const p = Math.max(0, Math.min(1, elapsedSec / (NY_PRE_ROLL_MS / 1000)));
+    newYearAudio.volume = NY_START_VOL + (NY_DROP_VOL - NY_START_VOL) * p;
+    if (p < 1) {
+      nyAudioState.rampRaf = requestAnimationFrame(stepNyPreRollRamp);
+    } else {
+      newYearAudio.volume = NY_DROP_VOL;
+      nyAudioState.rampRaf = 0;
+    }
+  }
+
+  function startNewYearPreRoll(targetYear, offsetSec = 0) {
+    if (!newYearAudio) return;
+    if (nyAudioState.preRollActive && nyAudioState.preRollTargetYear === targetYear) return;
+    nyAudioState.preRollActive = true;
+    nyAudioState.preRollTargetYear = targetYear;
+    nyAudioState.manualFade = false;
+    nyAudioState.preRollStartPerf = performance.now();
+    nyAudioState.preRollStartOffsetSec = Math.max(0, Math.min(33.9, offsetSec));
+    const p = nyAudioState.preRollStartOffsetSec / (NY_PRE_ROLL_MS / 1000);
+    newYearAudio.muted = false;
+    newYearAudio.volume = NY_START_VOL + (NY_DROP_VOL - NY_START_VOL) * p;
+    try { newYearAudio.currentTime = nyAudioState.preRollStartOffsetSec; } catch (_) {}
+    const playPromise = newYearAudio.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {});
+    }
+    stopNyRamp();
+    nyAudioState.rampRaf = requestAnimationFrame(stepNyPreRollRamp);
+  }
+
+  function syncNewYearAudioOnStart(opts = {}) {
+    if (!newYearAudio) return;
+    nyAudioState.manualFade = false;
+    if (nyAudioState.preRollActive && !opts.preview) {
+      // Live 23:59:26 -> 00:00:00 transition: hit 100% cleanly and keep playing without restarting
+      stopNyRamp();
+      nyAudioState.preRollActive = false;
+      newYearAudio.muted = false;
+      newYearAudio.volume = NY_DROP_VOL;
+      if (newYearAudio.paused) {
+        newYearAudio.play().catch(() => {});
+      }
+      return;
+    }
+    // Manual Preview or post-midnight Jan 1 login: drop straight into the 0:34 mark at 100%
+    stopNyRamp();
+    nyAudioState.preRollActive = false;
+    newYearAudio.muted = false;
+    newYearAudio.volume = NY_DROP_VOL;
+    try { newYearAudio.currentTime = NY_PRE_ROLL_MS / 1000; } catch (_) {}
+    const p = newYearAudio.play();
+    if (p && typeof p.catch === "function") p.catch(() => {});
+  }
+
+  if (newYearAudio) {
+    newYearAudio.addEventListener("timeupdate", () => {
+      if (nyAudioState.preRollActive || nyAudioState.manualFade) return;
+      const dur = newYearAudio.duration;
+      if (!Number.isFinite(dur) || dur <= NY_FADE_OUT_SEC) return;
+      const remaining = dur - newYearAudio.currentTime;
+      if (remaining <= NY_FADE_OUT_SEC) {
+        const ratio = Math.max(0, Math.min(1, remaining / NY_FADE_OUT_SEC));
+        // Smooth quadratic fade-out to silence as the track ends
+        newYearAudio.volume = ratio * ratio * NY_DROP_VOL;
+      }
+    });
+    newYearAudio.addEventListener("ended", () => {
+      stopNyRamp();
+      nyAudioState.preRollActive = false;
+      nyAudioState.manualFade = false;
+      newYearAudio.volume = NY_DROP_VOL;
+      try { newYearAudio.currentTime = 0; } catch (_) {}
+    });
+  }
+
+  if (newYearSkipBtn) {
+    newYearSkipBtn.addEventListener("click", () => {
+      stopNyRamp();
+      nyAudioState.preRollActive = false;
+      nyAudioState.manualFade = true;
+      if (newYearAudio && !newYearAudio.paused) {
+        fadeOutAudio(newYearAudio, 900);
+      }
+      finishNewYearCelebration({ keepFireworks: isNewYearDayNow() });
+    });
+  }
+
+  if (previewNewYearBtn) {
+    previewNewYearBtn.addEventListener("click", () => {
+      setMenuOpen(false);
+      const y = new Date().getFullYear();
+      const prevY = isNewYearDayNow() ? y - 1 : y;
+      startNewYearCelebration(prevY, prevY + 1, { preview: true });
+    });
+  }
+
+  // Live midnight rollover monitor (checks every 250ms for crisp 23:59:26 & 00:00:00 timing):
+  // - At Dec 31 23:59:26, starts fading newyear.mp3 from 30% -> 100% into midnight.
+  // - At Jan 1 00:00:00, hits 100% volume, launches celebration, and keeps fireworks on all day Jan 1.
+  // - Stops fireworks immediately at Jan 2 00:00:00.
+  setInterval(() => {
+    const now = new Date();
+    const curY = now.getFullYear();
+    const m = now.getMonth();
+    const d = now.getDate();
+    const jan1 = m === 0 && d === 1;
+
+    // Dec 31 pre-roll window: 23:59:26.000 -> 23:59:59.999
+    if (m === 11 && d === 31 && now.getHours() === 23 && now.getMinutes() >= 58 && !newYearState.active) {
+      const midnightMs = new Date(curY + 1, 0, 1, 0, 0, 0, 0).getTime();
+      const msUntil = midnightMs - now.getTime();
+      if (msUntil <= NY_PRE_ROLL_MS && msUntil > 0 && nyAudioState.preRollTargetYear !== curY + 1) {
+        const offsetSec = (NY_PRE_ROLL_MS - msUntil) / 1000;
+        startNewYearPreRoll(curY + 1, offsetSec);
+      }
+    }
+
+    newYearState.isJan1 = jan1;
+    if (curY > newYearState.lastKnownYear) {
+      const prevY = newYearState.lastKnownYear;
+      newYearState.lastKnownYear = curY;
+      newYearState.isJan1 = true;
+      newYearState.forceFireworks = true;
+      startNewYearCelebration(prevY, curY, { preview: false });
+      return;
+    }
+    if (jan1) {
+      newYearState.forceFireworks = true;
+    } else if (!newYearState.active && !newYearState.isPreviewGlow && newYearState.forceFireworks) {
+      newYearState.forceFireworks = false;
+      newYearState.fireworks.length = 0;
+    }
+  }, 250);
+
+  // URL flag ?newyear=1 for instant testing
+  try {
+    if (new URLSearchParams(window.location.search).get("newyear") === "1") {
+      setTimeout(() => {
+        const y = new Date().getFullYear();
+        const prevY = isNewYearDayNow() ? y - 1 : y;
+        startNewYearCelebration(prevY, prevY + 1, { preview: true });
+      }, 900);
+    }
+  } catch (_) {}
+
 
   startupPrompt.addEventListener("click", () => {
     if (startupState.waitingForGesture) runStartupSequence(true);
