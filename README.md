@@ -93,7 +93,16 @@ Place these 5 maps in `assets/textures/` for 100% self-hosted, zero-CDN **Hyper 
 
 ## Version History
 
-### Void Calendar (`v2.2`) (Current)
+### Void Calendar (`v2.2.1`) (Current)
+
+- Minor bug fix and spelling error fixes.
+
+- **New Year (100% Year Completion) Celebration:** Centered solar-system reveal, ambient blurred typography with aura halo, falling confetti ribbons, twin party poppers, smart per-digit year flip (`2026 → 2027`), leap-year-aware revolution counter (`365` / `366`) with faster Earth spin easing smoothly back to rest, and a seamless View 3 handoff.
+- **Persistent All-Day January 1st Earth Fireworks:** Continuous multi-location fireworks across the full Earth disc and limb throughout all 24 hours of January 1st, stopping automatically at `00:00:00` on January 2nd. Includes a **New Year → Preview** button under **Location & Time** (and `?newyear=1`).
+- **Countdown Soundtrack & Credits:** Plays `assets/audio/newyear.mp3` starting at December 31st `23:59:26`, fading smoothly from `30%` to `100%` into `00:00:00`, fading out naturally over the final 12 seconds.
+- **Runtime Optimization:** Cached `newYearState.isJan1` flag removes 60 `Date` allocations/sec from the frame loop, and Dec 31 pre-roll math only runs in the final two minutes before midnight.
+
+### Void Calendar (`v2.2`) 
 
 - **New Year (100% Year Completion) Celebration:** Centered solar-system reveal, ambient blurred typography with aura halo, falling confetti ribbons, twin party poppers, smart per-digit year flip (`2026 → 2027`), leap-year-aware revolution counter (`365` / `366`) with faster Earth spin easing smoothly back to rest, and a seamless View 3 handoff.
 - **Persistent All-Day January 1st Earth Fireworks:** Continuous multi-location fireworks across the full Earth disc and limb throughout all 24 hours of January 1st, stopping automatically at `00:00:00` on January 2nd. Includes a **New Year → Preview** button under **Location & Time** (and `?newyear=1`).
