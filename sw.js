@@ -1,5 +1,5 @@
 /* Void Calendar Service Worker */
-const APP_VERSION = "2.2";
+const APP_VERSION = "2.2.1";
 const CORE_CACHE = `void-calendar-core-v${APP_VERSION}`;
 const STATIC_CACHE = "void-calendar-assets-v1";
 const TEXTURE_CACHE = "void-calendar-textures-v1";

@@ -4,7 +4,7 @@
   /* ----------------------------------------------------------
      Constants & Helpers
   ---------------------------------------------------------- */
-  const APP_VERSION = "2.2";
+  const APP_VERSION = "2.2.1";
   // Auto-reload once if a newer version.json is deployed (fixes static-host caching on GitHub Pages)
   if (window.location.protocol === "http:" || window.location.protocol === "https:") {
     fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })
@@ -6213,7 +6213,7 @@
       numEl.textContent = "0";
       const lblEl = document.createElement("div");
       lblEl.className = "newyear-counter-label";
-      lblEl.textContent = "Revolutions";
+      lblEl.textContent = "Rotations";
       wrap.appendChild(numEl);
       wrap.appendChild(lblEl);
       showNewYearNode(wrap);
